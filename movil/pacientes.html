@@ -539,7 +539,8 @@ Cómo leer la letra a mano:
 const PROMPT_ORDENAR = (cama, notas) => `Eres un médico que ordena el expediente de UN paciente para pasar visita. Abajo está la transcripción de sus hojas. Ordénala como texto plano con este formato EXACTO (respeta los encabezados, cada uno al inicio de su línea con dos puntos; omite los que queden vacíos):
 
 ${cama ? `Cama ${cama}: ` : "Cama N: (la cama que aparezca; si no aparece, empieza con Nombre: ) "}Nombre completo, edad años, sexo
-Registro: número de registro o historia clínica
+Registro: número de registro o historia clínica (el corto, de 6 dígitos más o menos)
+Registro largo: el número largo que aparece sobre el nombre (suele empezar con el año, ej. 2026...), si aparece
 Fecha: dd/mm/aaaa del documento más reciente
 Nota de lectura: (solo si hay datos que no coinciden entre hojas, por ejemplo el nombre escrito distinto o dos pesos; una línea por cada uno)
 Diagnóstico: lista numerada de los diagnósticos ACTUALES (los de la nota más reciente)
@@ -615,27 +616,26 @@ async function leer(){
     for (let i = 0; i < fotos.length; i++){
       etapa = `Preparando foto ${i + 1} de ${fotos.length}`;
       const piezas = await preparar(fotos[i]);
-      if (g.length && g.length + piezas.length > Math.min(maxImgs, 4)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
+      if (g.length && g.length + piezas.length > Math.min(maxImgs, 6)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
       g.push(...piezas); partes ||= piezas.length > 1;
     }
     if (g.length) grupos.push({imgs: g, partes});
-    // Paso 1: transcribir hoja por hoja (letra a mano)
-    let crudo = "";
-    for (let i = 0; i < grupos.length; i++){
-      ctl = new AbortController();
-      etapa = grupos.length > 1 ? `Leyendo fotos (parte ${i + 1} de ${grupos.length})` : "Leyendo fotos";
-      const base = crudo ? crudo + "\n\n" : "";
-      ta.value = (hecho ? hecho + "\n\n" : "") + base + "Leyendo…";
-      const r = await sample(PROMPT_LEER(grupos[i].imgs.length, grupos[i].partes), {
-        images: grupos[i].imgs, signal: ctl.signal, modelTier: "complex",
-        onText: ({ text }) => { etapa = "Leyendo letra"; ta.value = (hecho ? hecho + "\n\n" : "") + base + text; ta.scrollTop = ta.scrollHeight; } });
-      crudo = base + r.text.trim() + (r.truncated ? "\n[Esta parte salió cortada: vuelve a leer esas fotos por separado]" : "");
-    }
+    // Paso 1: transcribir. Todas las partes se mandan a la vez (Claude atiende varias en paralelo).
+    ctl = new AbortController();
+    let listas = 0;
+    etapa = grupos.length > 1 ? `Leyendo ${grupos.length} partes a la vez (0 listas)` : "Leyendo fotos";
+    ta.value = (hecho ? hecho + "\n\n" : "") + "Leyendo…";
+    const partesTxt = await Promise.all(grupos.map(async gr => {
+      const r = await sample(PROMPT_LEER(gr.imgs.length, gr.partes), { images: gr.imgs, signal: ctl.signal, effort: "medium" });
+      listas++; if (grupos.length > 1) etapa = `Leyendo ${grupos.length} partes a la vez (${listas} listas)`;
+      return r.text.trim() + (r.truncated ? "\n[Esta parte salió cortada: vuelve a leer esas fotos por separado]" : "");
+    }));
+    const crudo = partesTxt.join("\n\n");
     // Paso 2: ordenar todo junto, por secciones y en orden cronológico
-    ctl = new AbortController(); etapa = "Ordenando por secciones";
+    etapa = "Ordenando por secciones";
     let ordenado;
     try {
-      const r = await sample(PROMPT_ORDENAR(cama, crudo), { signal: ctl.signal,
+      const r = await sample(PROMPT_ORDENAR(cama, crudo), { signal: ctl.signal, effort: "low",
         onText: ({ text }) => { etapa = "Ordenando"; ta.value = (hecho ? hecho + "\n\n" : "") + text; ta.scrollTop = ta.scrollHeight; } });
       ordenado = r.text.trim();
     } catch (e) {
