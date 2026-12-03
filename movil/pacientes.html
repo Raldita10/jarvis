@@ -1,0 +1,512 @@
+<title>Pacientes por cama</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: herramienta de guardia, rápida con una mano
+   IDEA la hoja celeste del expediente del hospital, con sus barras negras de sección
+   PICTURE el tablero de camas: números de cama grandes, nombre y diagnóstico
+   COLOUR blanco, tinta negra, celeste de formulario, rojo para alergias y pendientes
+   TYPE Archivo condensada 800 para camas y barras + Archivo para texto
+   LAYOUT teléfono: buscador fijo arriba, camas debajo, ficha a pantalla completa; laptop: camas a la izquierda, ficha a la derecha */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1315);--ink:light-dark(#121416,#e8eef0);--paper:light-dark(#c9ecf3,#173840);--paper2:light-dark(#e6f6f9,#12282d);--bar:light-dark(#121416,#e8eef0);--barink:light-dark(#ffffff,#0e1315);--muted:light-dark(#4f5b60,#9fb0b5);--line:light-dark(#121416,#5d7177);--red:light-dark(#c8102e,#ff6b7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+#ficha{scroll-margin-top:150px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:3px solid var(--line);padding-block:12px 10px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:34px;line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:75%}
+.count{color:var(--muted);font-size:14px}
+.search{display:flex;gap:8px;margin-top:10px}
+input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:6px;padding:10px 12px;width:100%}
+textarea{min-height:200px;resize:vertical;line-height:1.45}
+input:focus,textarea:focus{outline:3px solid var(--paper);outline-offset:1px}
+button{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:8px 14px;border-radius:6px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+button:active{transform:translateY(1px)}
+button.main{background:var(--bar);color:var(--barink)}
+button.warn{color:var(--red);border-color:var(--red)}
+button.sm{min-height:36px;padding:4px 10px;font-size:14px}
+.wrap{display:grid;gap:20px;padding-block:16px 40px}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,380px) minmax(0,1fr);align-items:start}.wrap>#lista{position:sticky;top:150px}#volver{display:none}}
+.note{background:var(--paper2);border-left:4px solid var(--line);padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.note.red{border-color:var(--red)}
+.beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.bed{all:unset;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:start;background:var(--paper);border:2px solid var(--line);border-radius:6px;padding:10px;min-height:92px}
+.bed:focus-visible{outline:3px solid var(--red)}
+.bed.sel{background:var(--bar);color:var(--barink)}
+.bed.off{opacity:.55}
+.num{font-weight:800;font-stretch:62%;font-size:46px;line-height:.9;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.bed .who{font-weight:700;font-size:15px;line-height:1.2}
+.bed .dx{grid-column:1/-1;font-size:13px;line-height:1.3;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lab{font-size:12px;font-weight:700;letter-spacing:.02em}
+.empty{padding:24px 0;color:var(--muted)}
+.sheet{border:2px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper2)}
+.sheet .head{background:var(--paper);padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;border-bottom:2px solid var(--line)}
+.sheet .head .num{font-size:64px;grid-row:span 2}
+.name{font-size:24px;font-weight:800;line-height:1.1;letter-spacing:-.01em;font-stretch:85%}
+.meta{font-size:14px;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:2px solid var(--line);background:var(--bg)}
+.sec{background:var(--bg)}
+.bar{background:var(--bar);color:var(--barink);font-weight:800;font-stretch:80%;font-size:15px;padding:5px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar button{min-height:30px;padding:2px 10px;font-size:13px;background:transparent;color:var(--barink);border-color:var(--barink)}
+.bar.red{background:var(--red);color:#fff}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px 14px;line-height:1.5}
+.evo{border-left:4px solid var(--line);margin:10px 14px;padding:2px 0 2px 12px}
+.evo time{font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
+details{padding:10px 14px;background:var(--bg);border-top:2px solid var(--line)}
+summary{cursor:pointer;font-weight:700}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--paper2);padding:10px;border-radius:4px}
+.panel{border:2px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;background:var(--paper2)}
+.panel h2{margin:0;font-size:22px;font-weight:800;font-stretch:80%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1 1 140px;width:auto}
+.ok{font-size:14px}
+.ok div{padding:2px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.grid2 label{font-size:13px;font-weight:700;display:grid;gap:3px}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+
+<header class="pad">
+  <div class="top"><h1>Pacientes por cama</h1><span class="count" id="count"></span></div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Nombre, registro o cama" autocomplete="off" aria-label="Buscar">
+    <button class="main" id="nuevo" style="flex:none">+ Pegar</button>
+  </div>
+</header>
+
+<div class="wrap pad">
+  <section id="lista">
+    <div id="avisos" style="display:grid;gap:8px"></div>
+    <div class="beds" id="beds"></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between">
+      <label class="count"><input type="checkbox" id="todos" style="width:auto;margin-right:6px">Mostrar altas</label>
+      <button class="sm" id="respaldoBtn">Respaldo</button>
+    </div>
+  </section>
+
+  <section id="derecha">
+    <div class="panel" id="ingreso" hidden>
+      <h2>Pegar papelería</h2>
+      <textarea id="texto" placeholder="Pega la historia clínica, la evolución, los laboratorios… Si son varios pacientes, que cada uno empiece con «Cama N».&#10;&#10;Cama 3: Ana Ruiz, 30 años, femenino&#10;Registro: 555123&#10;Motivo de consulta: cefalea&#10;Diagnóstico: migraña&#10;Plan: analgesia"></textarea>
+      <div class="row">
+        <input id="inCama" placeholder="Cama (opcional)" inputmode="numeric" style="flex:0 1 130px">
+        <input id="inNombre" placeholder="Nombre (opcional)">
+      </div>
+      <div class="row"><button class="main" id="guardar">Organizar y guardar</button><button id="cancelar">Cerrar</button></div>
+      <div class="ok" id="resultado"></div>
+    </div>
+
+    <div class="panel" id="respaldo" hidden>
+      <h2>Respaldo</h2>
+      <p style="margin:0;font-size:14px">Los expedientes viven solo en este teléfono. Si se borran los datos del navegador, se pierden: copia el respaldo y guárdalo en Notas o mándatelo.</p>
+      <div class="row"><button class="main" id="copiarResp">Copiar respaldo</button><span class="ok" id="respMsg"></span></div>
+      <textarea id="respTxt" placeholder="Para restaurar: pega aquí un respaldo y toca Restaurar." style="min-height:120px;font:13px ui-monospace,Menlo,monospace"></textarea>
+      <div class="row"><input type="file" id="respFile" accept=".json,.txt,application/json,text/plain" style="flex:1 1 200px"><button class="warn" id="restaurar">Restaurar</button><button id="cerrarResp">Cerrar</button></div>
+    </div>
+
+    <div id="ficha"></div>
+  </section>
+</div>
+
+<script>
+{
+/* ---------- datos ---------- */
+const KEY = "pacientes.v1";
+const SECTIONS = [
+  ["motivo","Motivo de consulta",["motivo de consulta","motivo de ingreso","motivo","mc"]],
+  ["padecimiento","Padecimiento actual",["padecimiento actual","enfermedad actual","historia de la enfermedad actual","padecimiento","pa","hea"]],
+  ["antecedentes","Antecedentes",["antecedentes personales patologicos","antecedentes personales no patologicos","antecedentes heredofamiliares","antecedentes heredo familiares","antecedentes gineco obstetricos","antecedentes ginecoobstetricos","antecedentes quirurgicos","antecedentes","app","apnp","ahf","ago"]],
+  ["alergias","Alergias",["alergias","alergicos"]],
+  ["medicamentos","Medicamentos",["medicamentos","medicamentos actuales","farmacos"]],
+  ["signos","Signos vitales",["signos vitales","sv","constantes vitales"]],
+  ["exploracion","Exploración física",["exploracion fisica","examen fisico","exploracion","ef"]],
+  ["laboratorios","Laboratorios y estudios",["laboratorios","laboratorio","labs","paraclinicos","estudios de laboratorio","estudios de gabinete","gabinete","imagen","imagenologia","estudios","resultados"]],
+  ["diagnosticos","Diagnósticos",["diagnosticos","diagnostico","impresion diagnostica","impresion clinica","idx","dx"]],
+  ["evolucion","Evolución",["nota de evolucion","evolucion","subjetivo","objetivo","analisis"]],
+  ["plan","Plan / tratamiento",["plan de manejo","plan","tratamiento","indicaciones","manejo","conducta","tx"]],
+  ["pronostico","Pronóstico",["pronostico"]],
+  ["pendientes","Pendientes",["pendientes","por hacer"]],
+  ["otros","Otros datos",[]],
+];
+const TITLES = Object.fromEntries(SECTIONS.map(s => [s[0], s[1]]));
+const FICHA = SECTIONS.map(s => s[0]).filter(k => k !== "evolucion");
+const HEADERS = SECTIONS.flatMap(([k,,a]) => a.map(x => [x,k])).sort((a,b) => b[0].length - a[0].length);
+const ID = ["nombre","cama","edad","sexo","expediente"];
+
+const norm = t => (t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const trimc = (s, c) => s.replace(new RegExp(`^[${c}]+|[${c}]+$`,"g"),"");
+const cleanBed = v => { const m = /(\d+)\s*([a-zA-Z]?)\b/.exec(String(v||"")); return m ? String(parseInt(m[1],10)) + m[2].toUpperCase() : ""; };
+const digits = t => (t||"").replace(/\D/g,"");
+const today = () => new Date().toISOString().slice(0,10);
+const stamp = () => new Date().toISOString().slice(0,16);
+
+/* ---------- organizar ---------- */
+const BED_RE = /\bcama\s*(?:#|no\.?|n[°º]\.?|num(?:ero)?\.?)?\s*:?\s*(\d+\s*[a-z]?)\b/i;
+const BED_LINE = /^[^\wáéíóúñ]*(?:paciente\s*(?:de\s*la\s*)?)?cama\s*(?:#|no\.?|n[°º]\.?|num(?:ero)?\.?)?\s*:?\s*\d+/i;
+
+function header(line){
+  const raw = line.replace(/^[\s\-*•#>·]+/,"");
+  const n = norm(raw);
+  for (const [alias,key] of HEADERS){
+    if (!n.startsWith(alias)) continue;
+    const rest = n.slice(alias.length);
+    if (rest === "" && alias.length > 3) return [key,""];
+    if (/^\s*[:\-–.)]/.test(rest)){
+      const i = raw.search(/[:\-–.)]/);
+      return [key, raw.slice(i+1).replace(/^[\s:\-–]+/,"").trim()];
+    }
+  }
+  return null;
+}
+
+function identity(text){
+  const id = {}, head = [];
+  for (const l of text.trim().split("\n").slice(0,8)){ if (header(l)) break; head.push(l); }
+  const bm = BED_RE.exec(head.join("\n")); if (bm) id.cama = cleanBed(bm[1]);
+  for (const line of head){
+    const n = norm(line); let m;
+    if ((m = /\b(?:nombre|paciente)\s*:\s*([^,;\n]+)/i.exec(line))){
+      const name = trimc(m[1].replace(/^\s*cama\s*\S+\s*/i,"").trim(), " .\\-");
+      if (name && !/^cama\b/.test(norm(name))) id.nombre ??= name;
+    } else if (BED_LINE.test(line) && !id.nombre){
+      const b = BED_RE.exec(line);
+      const after = b ? line.slice(b.index + b[0].length) : "";
+      const first = trimc(after.replace(/^\s*[:\-–.)]\s*/,"").split(/[,;]/)[0].trim(), " .\\-");
+      if (first && !/\d|\banos?\b|masculino|femenino/.test(norm(first)) && !header(first)) id.nombre = first;
+    }
+    if ((m = /\bedad\s*:\s*(\d{1,3})/.exec(n) || /\b(\d{1,3})\s*(?:anos|ano|a)\b/.exec(n))) id.edad ??= m[1];
+    if ((m = /\bsexo\s*:\s*(\w+)/.exec(n))) id.sexo ??= ({f:"Femenino",m:"Masculino"})[m[1]] || m[1][0].toUpperCase()+m[1].slice(1);
+    else if ((m = /\b(masculino|femenino|hombre|mujer)\b/.exec(n))) id.sexo ??= ({hombre:"Masculino",mujer:"Femenino",masculino:"Masculino",femenino:"Femenino"})[m[1]];
+    if ((m = /\b(?:expediente|registro(?: m[eé]dico)?|historia cl[ií]nica|nss|folio)\s*(?:no\.?|#)?\s*:?\s*([\w\-/]*\d[\w\-/]*)/i.exec(line))) id.expediente ??= m[1];
+  }
+  return id;
+}
+
+function findDate(text){
+  const m = /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/.exec(text);
+  if (!m) return "";
+  let [d,mo,y] = m.slice(1).map(Number); if (y < 100) y += 2000;
+  const dt = new Date(Date.UTC(y,mo-1,d));
+  return dt.getUTCMonth() === mo-1 && dt.getUTCDate() === d ? dt.toISOString().slice(0,10) : "";
+}
+
+function splitPatients(text){
+  const lines = text.trim().split("\n");
+  const starts = lines.map((l,i) => BED_LINE.test(l) ? i : -1).filter(i => i >= 0);
+  if (starts.length < 2) return text.trim() ? [text.trim()] : [];
+  starts[0] = 0; starts.push(lines.length);
+  const out = [];
+  for (let i = 0; i < starts.length-1; i++){ const b = lines.slice(starts[i],starts[i+1]).join("\n").trim(); if (b) out.push(b); }
+  return out;
+}
+
+function organize(text){
+  const secs = {}; let cur = "otros";
+  for (const line of text.split("\n")){
+    const h = header(line);
+    if (h){ cur = h[0]; secs[cur] ??= []; if (h[1]) secs[cur].push(h[1]); }
+    else if (line.trim()) (secs[cur] ??= []).push(line.replace(/\s+$/,""));
+  }
+  const out = {};
+  for (const [k,v] of Object.entries(secs)){ const t = v.join("\n").trim(); if (t) out[k] = t; }
+  if (out.otros){
+    out.otros = out.otros.split("\n").filter(l => !(BED_LINE.test(l) || /^\W*(nombre|paciente|edad|sexo|expediente|registro)\s*:/.test(norm(l)))).join("\n").trim();
+    if (!out.otros) delete out.otros;
+  }
+  if (!out.evolucion && /\bnota de evolucion\b|\bevolucion\b/.test(norm(text.slice(0,200)))){ out.evolucion = out.otros || text.trim(); delete out.otros; }
+  return {...identity(text), fecha: findDate(text), secciones: out, texto: text};
+}
+
+function docType(s){
+  if (s.motivo || s.padecimiento || s.antecedentes) return "Historia clínica";
+  if (s.evolucion) return "Nota de evolución";
+  if (s.laboratorios && Object.keys(s).every(k => k === "laboratorios" || k === "otros")) return "Laboratorios y estudios";
+  return "Nota";
+}
+
+/* ---------- almacenamiento ---------- */
+let db = {pacientes: [], nextId: 1, respaldo: "", ejemplos: false};
+let canSave = true;
+function load(){
+  try { const r = localStorage.getItem(KEY); if (r) { db = Object.assign(db, JSON.parse(r)); return true; } }
+  catch { canSave = false; }
+  return false;
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); canSave = true; } catch { canSave = false; } }
+
+function findMatch(nombre, cama){
+  const act = db.pacientes.filter(p => p.activo);
+  if (nombre){
+    const n = norm(nombre);
+    const hit = act.find(p => { const pn = norm(p.nombre); return pn && (pn === n || pn.startsWith(n+" ") || n.startsWith(pn+" ")); });
+    return hit || act.find(p => cama && p.cama === cama && !p.nombre) || null;
+  }
+  return cama ? act.find(p => p.cama === cama) || null : null;
+}
+
+function add(item, nombre="", cama=""){
+  nombre = (nombre || item.nombre || "").trim();
+  cama = cleanBed(cama || item.cama || "");
+  const secs = Object.fromEntries(Object.entries(item.secciones||{}).filter(([,v]) => v));
+  let aviso = "", p = findMatch(nombre, cama), nuevo = false;
+  if (!p){
+    const other = cama && findMatch("", cama);
+    if (other) aviso = `La cama ${cama} ya tenía a ${other.nombre || "otro paciente"}. Si ya se fue, dale de alta.`;
+    p = {id: db.nextId++, nombre:"", cama:"", edad:"", sexo:"", expediente:"", secciones:{}, activo:true, documentos:[], creado: stamp()};
+    db.pacientes.push(p); nuevo = true;
+  }
+  const up = {nombre, cama, edad: item.edad||"", sexo: item.sexo||"", expediente: item.expediente||""};
+  for (const [k,v] of Object.entries(up)) if (v && (k === "cama" || k === "edad" || !p[k])) p[k] = v;
+  for (const [k,v] of Object.entries(secs)){
+    if (k === "otros" && p.secciones.otros && !p.secciones.otros.includes(v)) p.secciones.otros += "\n\n" + v;
+    else if (FICHA.includes(k)) p.secciones[k] = v;
+  }
+  p.documentos.push({id: db.nextId++, fecha: item.fecha || today(), tipo: docType(secs), texto: item.texto || "", secciones: secs, creado: stamp()});
+  p.actualizado = stamp();
+  return {p, nuevo, aviso, tipo: docType(secs), n: Object.keys(secs).length};
+}
+
+function registros(p){
+  const s = new Set([digits(p.expediente)]);
+  for (const m of (p.secciones.otros||"").match(/\d[\d\-/]{4,}\d/g) || []) s.add(digits(m));
+  return [...s].filter(x => x.length >= 4);
+}
+function matches(p, q){
+  const nq = norm(q); let m;
+  if ((m = /^cama\s*(?:#|no\.?|n[°º]\.?)?\s*(\d+\s*[a-z]?)$/.exec(nq))) return p.cama.toUpperCase() === cleanBed(m[1]).toUpperCase();
+  if ((m = /^(?:registro|reg|expediente|exp|historia clinica|hc|no)\.?\s*(?:no\.?|#)?\s*:?\s*([\d\-/ ]+)$/.exec(nq))) return registros(p).includes(digits(m[1]));
+  if (/^[\d\-/ ]+[a-z]?$/.test(nq)){
+    const d = digits(nq);
+    const byBed = /^\d+\s*[a-z]?$/.test(nq) && p.cama.toUpperCase() === cleanBed(nq).toUpperCase();
+    const byReg = d.length >= 3 && registros(p).some(r => r === d || (d.length >= 4 && r.startsWith(d)));
+    return byBed || byReg;
+  }
+  const hay = norm(`${p.nombre} ${p.expediente}`);
+  return nq.split(" ").every(w => hay.includes(w));
+}
+const bedKey = c => { const m = /^(\d+)(.*)/.exec(c||""); return m ? [0, +m[1], m[2]] : [1, 0, c||""]; };
+function search(q, all){
+  let rows = db.pacientes.filter(p => all || p.activo);
+  if (q.trim()) rows = rows.filter(p => matches(p, q.trim()));
+  return rows.sort((a,b) => { const x=[!a.activo,...bedKey(a.cama),norm(a.nombre)], y=[!b.activo,...bedKey(b.cama),norm(b.nombre)];
+    for (let i=0;i<x.length;i++){ if (x[i]<y[i]) return -1; if (x[i]>y[i]) return 1; } return 0; });
+}
+const evolucion = p => p.documentos.filter(d => d.secciones.evolucion).sort((a,b) => (a.fecha+a.id).localeCompare(b.fecha+b.id, undefined, {numeric:true}));
+
+function asText(p){
+  const L = [`CAMA ${p.cama||"—"} · ${p.nombre||"Sin nombre"}`];
+  const extra = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Registro ${p.expediente}`].filter(Boolean).join(", ");
+  if (extra) L.push(extra);
+  for (const k of FICHA) if (p.secciones[k]) L.push("", TITLES[k].toUpperCase(), p.secciones[k]);
+  const ev = evolucion(p);
+  if (ev.length){ L.push("", "EVOLUCIÓN"); for (const d of ev) L.push(`[${d.fecha}]`, d.secciones.evolucion); }
+  return L.join("\n");
+}
+
+/* ---------- interfaz ---------- */
+const $ = id => document.getElementById(id);
+const el = (tag, attrs={}, ...kids) => { const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) k === "class" ? e.className = v : k.startsWith("on") ? e[k] = v : e.setAttribute(k, v);
+  for (const k of kids) if (k != null && k !== false) e.append(k); return e; };
+let current = null;
+const isWide = () => matchMedia("(min-width:900px)").matches;
+
+function twoTap(btn, label, fn){
+  let armed = false, t;
+  btn.onclick = () => { if (armed){ clearTimeout(t); fn(); return; }
+    armed = true; const old = btn.textContent; btn.textContent = label;
+    t = setTimeout(() => { armed = false; btn.textContent = old; }, 3000); };
+  return btn;
+}
+
+async function copy(text, msgEl){
+  try { await navigator.clipboard.writeText(text); msgEl.textContent = "Copiado."; }
+  catch { msgEl.textContent = "No se pudo copiar solo: selecciona el texto de abajo."; return false; }
+  return true;
+}
+
+function renderList(){
+  const act = db.pacientes.filter(p => p.activo).length;
+  $("count").textContent = `${act} en cama`;
+  const av = $("avisos"); av.replaceChildren();
+  if (!canSave) av.append(el("div",{class:"note red"},"Este navegador no deja guardar. Lo que pegues se pierde al cerrar: haz respaldo."));
+  if (db.ejemplos && db.pacientes.some(p => p.ejemplo)){
+    av.append(el("div",{class:"note"}, el("span",{},"Camas 3 y 12 son pacientes de ejemplo."),
+      el("button",{class:"sm",onclick:() => { db.pacientes = db.pacientes.filter(p => !p.ejemplo); db.ejemplos = false; save(); current = null; renderAll(); }},"Borrar ejemplos")));
+  }
+  const reales = db.pacientes.filter(p => !p.ejemplo).length;
+  if (reales && (!db.respaldo || Date.now() - Date.parse(db.respaldo) > 3*864e5))
+    av.append(el("div",{class:"note red"}, el("span",{}, db.respaldo ? "Hace más de 3 días que no haces respaldo." : "Aún no haces respaldo de estos expedientes."),
+      el("button",{class:"sm",onclick:openBackup},"Respaldar")));
+  const q = $("q").value, rows = search(q, $("todos").checked), box = $("beds");
+  box.replaceChildren();
+  if (!rows.length) box.append(el("div",{class:"empty"}, q ? `Nadie coincide con «${q}». Prueba con el apellido, el registro o la cama.` : "Sin pacientes. Toca «+ Pegar» y pega su papelería."));
+  for (const p of rows){
+    const dx = (p.secciones.diagnosticos || p.secciones.motivo || "").split("\n").find(l => l.trim()) || "";
+    box.append(el("button",{class:"bed"+(p.id===current?" sel":"")+(p.activo?"":" off"), onclick:() => open(p.id)},
+      el("div",{}, el("div",{class:"lab"}, p.activo ? "CAMA" : "ALTA"), el("div",{class:"num"}, p.cama || "—")),
+      el("div",{class:"who"}, p.nombre || "Sin nombre"),
+      el("div",{class:"dx"}, dx)));
+  }
+  return rows;
+}
+
+function section(title, text, onEdit, red){
+  const body = el("div",{class:"txt"}, text);
+  const s = el("div",{class:"sec"}, el("div",{class:"bar"+(red?" red":"")}, el("span",{},title), onEdit && el("button",{onclick:() => onEdit(body)},"Editar")), body);
+  return s;
+}
+
+function open(id){
+  current = id;
+  const p = db.pacientes.find(x => x.id === id), f = $("ficha");
+  $("ingreso").hidden = $("respaldo").hidden = true;
+  f.replaceChildren();
+  if (!p){ renderList(); return; }
+  const meta = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Registro ${p.expediente}`].filter(Boolean).join(" · ") || "Sin edad, sexo ni registro";
+  const msg = el("span",{class:"ok"});
+  const sheet = el("article",{class:"sheet"},
+    el("div",{class:"head"}, el("div",{class:"num"}, p.cama || "—"),
+      el("div",{class:"name"}, p.nombre || "Sin nombre"),
+      el("div",{class:"meta"}, meta + (p.activo ? "" : " · DADO DE ALTA") + (p.ejemplo ? " · ejemplo" : ""))),
+    el("div",{class:"tools"},
+      el("button",{class:"sm",id:"volver",onclick:() => { current = null; f.replaceChildren(); $("lista").hidden = false; renderList(); scrollTo(0,0); }},"← Camas"),
+      el("button",{class:"sm",onclick:() => editId(p)},"Datos"),
+      el("button",{class:"sm",onclick:() => copy(asText(p), msg)},"Copiar todo"),
+      el("button",{class:"sm",onclick:() => { p.activo = !p.activo; p.actualizado = stamp(); save(); open(p.id); }}, p.activo ? "Dar de alta" : "Reingresar"),
+      twoTap(el("button",{class:"sm warn"},"Borrar"), "¿Seguro? Toca otra vez", () => { db.pacientes = db.pacientes.filter(x => x.id !== p.id); save(); current = null; f.replaceChildren(); renderList(); }),
+      msg));
+  const ev = evolucion(p);
+  let evoDone = !ev.length;
+  const evoBlock = () => { const s = el("div",{class:"sec"}, el("div",{class:"bar"}, `Evolución (${ev.length})`));
+    for (const d of [...ev].reverse()) s.append(el("div",{class:"evo"}, el("time",{}, d.fecha), el("div",{class:"txt",style:"padding:2px 0 0"}, d.secciones.evolucion)));
+    return s; };
+  for (const k of FICHA){
+    if (k === "plan" && !evoDone){ sheet.append(evoBlock()); evoDone = true; }
+    if (!p.secciones[k]) continue;
+    sheet.append(section(TITLES[k], p.secciones[k], body => editSec(p, k, body), k === "alergias" || k === "pendientes"));
+  }
+  if (!evoDone) sheet.append(evoBlock());
+  if (!Object.keys(p.secciones).length && !ev.length) sheet.append(el("div",{class:"txt"},"Este expediente aún no tiene secciones."));
+  const docs = el("details",{}, el("summary",{}, `Papelería original (${p.documentos.length})`));
+  for (const d of [...p.documentos].reverse()){
+    docs.append(el("div",{class:"row",style:"margin-top:12px;justify-content:space-between"}, el("b",{}, `${d.fecha} · ${d.tipo}`),
+      twoTap(el("button",{class:"sm warn"},"Quitar"), "¿Quitar? Toca otra vez", () => { p.documentos = p.documentos.filter(x => x.id !== d.id); save(); open(p.id); })),
+      el("pre",{}, d.texto));
+  }
+  sheet.append(docs);
+  f.append(sheet);
+  renderList();
+  if (!isWide()) { $("lista").hidden = true; }
+  f.scrollIntoView({block:"start"});
+}
+
+function editSec(p, k, body){
+  const ta = el("textarea",{}, p.secciones[k]);
+  ta.value = p.secciones[k];
+  body.replaceWith(el("div",{class:"txt",style:"display:grid;gap:8px"}, ta,
+    el("div",{class:"row"}, el("button",{class:"sm main",onclick:() => { const v = ta.value.trim(); if (v) p.secciones[k] = v; else delete p.secciones[k]; p.actualizado = stamp(); save(); open(p.id); }},"Guardar"),
+      el("button",{class:"sm",onclick:() => open(p.id)},"Cancelar"))));
+  ta.focus();
+}
+
+function editId(p){
+  const inputs = {};
+  const grid = el("div",{class:"grid2"});
+  for (const [k,label] of [["cama","Cama"],["nombre","Nombre"],["edad","Edad"],["sexo","Sexo"],["expediente","Registro"]]){
+    inputs[k] = el("input",{id:"ed-"+k}); inputs[k].value = p[k] || "";
+    grid.append(el("label",{}, label, inputs[k]));
+  }
+  const box = el("div",{class:"panel",style:"margin:10px 14px"}, grid,
+    el("div",{class:"row"}, el("button",{class:"sm main",onclick:() => { for (const k in inputs) p[k] = k === "cama" ? cleanBed(inputs[k].value) : inputs[k].value.trim(); p.actualizado = stamp(); save(); open(p.id); }},"Guardar"),
+      el("button",{class:"sm",onclick:() => open(p.id)},"Cancelar")));
+  $("ficha").querySelector(".tools").after(box);
+}
+
+function showPanel(id){
+  $("ficha").replaceChildren(); current = null;
+  $("ingreso").hidden = id !== "ingreso"; $("respaldo").hidden = id !== "respaldo";
+  $("lista").hidden = !isWide();
+  renderList(); scrollTo(0,0);
+}
+function closePanels(){ $("ingreso").hidden = $("respaldo").hidden = true; $("lista").hidden = false; renderList(); }
+function openBackup(){ $("respMsg").textContent = ""; showPanel("respaldo"); }
+
+$("nuevo").onclick = () => { showPanel("ingreso"); $("resultado").replaceChildren(); $("texto").focus(); };
+$("cancelar").onclick = closePanels;
+$("cerrarResp").onclick = closePanels;
+$("respaldoBtn").onclick = openBackup;
+
+$("guardar").onclick = () => {
+  const text = $("texto").value;
+  if (!text.trim()){ $("resultado").textContent = "Pega primero el texto."; return; }
+  let items = splitPatients(text).map(organize);
+  const cama = $("inCama").value, nombre = $("inNombre").value;
+  if (cama || nombre) items = items.slice(0,1);
+  const res = items.map(it => add(it, nombre, cama));
+  save();
+  $("texto").value = $("inCama").value = $("inNombre").value = "";
+  const box = $("resultado"); box.replaceChildren();
+  for (const r of res){
+    box.append(el("div",{}, `${r.nuevo ? "Nuevo" : "Actualizado"}: cama ${r.p.cama||"—"} · ${r.p.nombre||"sin nombre"} (${r.tipo}, ${r.n} secciones)`));
+    if (r.aviso) box.append(el("div",{style:"color:var(--red)"}, r.aviso));
+  }
+  if (!canSave) box.append(el("div",{style:"color:var(--red)"},"Ojo: este navegador no guardó. Haz respaldo antes de cerrar."));
+  if (res.length === 1) open(res[0].p.id); else renderList();
+};
+
+$("copiarResp").onclick = async () => {
+  const data = JSON.stringify({...db, pacientes: db.pacientes.filter(p => !p.ejemplo)});
+  $("respTxt").value = data;
+  if (await copy(data, $("respMsg"))){ db.respaldo = new Date().toISOString(); save(); renderList(); }
+  else { $("respTxt").select(); }
+};
+$("respFile").onchange = async e => { const f = e.target.files[0]; if (f) $("respTxt").value = await f.text(); };
+twoTap($("restaurar"), "Reemplaza todo. ¿Seguro?", () => {
+  try {
+    const d = JSON.parse($("respTxt").value);
+    if (!Array.isArray(d.pacientes)) throw 0;
+    db = {pacientes: d.pacientes, nextId: d.nextId || 1, respaldo: new Date().toISOString(), ejemplos: false};
+    db.nextId = Math.max(db.nextId, ...db.pacientes.flatMap(p => [p.id, ...p.documentos.map(x => x.id)]).map(n => n+1), 1);
+    save(); $("respMsg").textContent = `Restaurados ${db.pacientes.length} pacientes.`; $("respTxt").value = ""; renderList();
+  } catch { $("respMsg").textContent = "Ese texto no es un respaldo válido."; }
+});
+
+let t;
+$("q").oninput = () => { clearTimeout(t); t = setTimeout(() => {
+  if (!isWide()){ $("lista").hidden = false; $("ficha").replaceChildren(); $("ingreso").hidden = $("respaldo").hidden = true; }
+  const rows = renderList();
+  if ($("q").value.trim() && rows.length === 1) open(rows[0].id);
+}, 250); };
+$("q").onkeydown = e => { if (e.key === "Enter"){ const rows = renderList(); if (rows[0]) open(rows[0].id); } };
+$("todos").onchange = renderList;
+function renderAll(){ renderList(); if (current) open(current); }
+
+/* ---------- arranque ---------- */
+const EJEMPLOS = `Cama 3: Ana Ruiz Pérez, 30 años, femenino
+Registro: 555123
+Motivo de consulta: cefalea de 2 días
+Antecedentes: migraña desde los 18 años
+Alergias: penicilina
+Diagnóstico: migraña sin aura
+Plan: analgesia IV, vigilar
+Cama 12: Luis Gómez Torres, 67 años, masculino
+Registro: 555987
+Motivo de consulta: disnea
+Diagnóstico: neumonía adquirida en la comunidad
+Plan: ceftriaxona 1 g IV c/24 h, oxígeno por puntas
+Pendientes: hemocultivos`;
+if (!load()){
+  for (const it of splitPatients(EJEMPLOS).map(organize)) add(it).p.ejemplo = true;
+  add(organize("Cama 12\nNota de evolución 02/12/2026\nAfebril, mejor mecánica ventilatoria. Satura 94 % con 2 L.")).p.ejemplo = true;
+  db.ejemplos = true; save();
+}
+renderList();
+if (isWide()){ const first = search("", false)[0]; if (first) open(first.id); }
+}
+</script>
