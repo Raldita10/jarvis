@@ -6,6 +6,7 @@ Expone:
   /            página de prueba (cámara + voz en el navegador)
   /ws/board    WebSocket: recibe cuadros JPEG del tablero, devuelve jugadas y consejos
   /api/chat    POST {"text": "..."} -> {"answer": "..."}
+  /pacientes   expedientes: pega papelería y busca por nombre o cama
 """
 import json
 import logging
@@ -21,6 +22,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import config, telegram_bot
+from .patients_api import router as patients_router
 from .brain import Brain
 from .chess_vision import BoardReader
 from .engine import Engine
@@ -68,6 +70,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Jarvis", lifespan=lifespan)
+app.include_router(patients_router)
 
 
 def authorized(params) -> bool:

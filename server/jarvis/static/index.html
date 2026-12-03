@@ -26,7 +26,7 @@
 </head>
 <body>
 <main>
-  <h1>J.A.R.V.I.S.</h1>
+  <h1>J.A.R.V.I.S. <a id="pac" href="/pacientes" style="float:right;font-size:15px;letter-spacing:0;color:var(--muted)">🩺 Pacientes</a></h1>
   <div class="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
   <div id="hint">Pulsa "Cámara" para empezar.</div>
   <div class="row">
@@ -55,6 +55,7 @@ let ws, corners = [], calibrating = false, streaming = false;
 const NAMES = ["a1", "h1", "h8", "a8"];
 const KEY = new URLSearchParams(location.search).get("key") || "";
 const Q = KEY ? `?key=${encodeURIComponent(KEY)}` : "";
+$("pac").href = "/pacientes" + Q;
 
 function log(html) {
   const div = document.createElement("div");

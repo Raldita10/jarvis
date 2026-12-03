@@ -20,3 +20,8 @@ HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8000"))
 # Clave para usar Jarvis desde fuera de tu PC: abre la página con ?key=<clave>
 ACCESS_KEY = os.environ.get("ACCESS_KEY", "")
+
+# Expedientes de pacientes (se guardan solo en tu PC)
+PACIENTES_DB = os.environ.get("PACIENTES_DB") or (str(Path(__file__).resolve().parent.parent / "data" / "pacientes.db"))
+# 1 = usar Ollama para ordenar textos sin encabezados claros; 0 = solo reglas
+PACIENTES_IA = os.environ.get("PACIENTES_IA", "1") not in ("0", "false", "no", "")

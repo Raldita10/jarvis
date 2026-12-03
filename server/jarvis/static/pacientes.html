@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis · Pacientes</title>
+<style>
+  :root { --bg: #0b1220; --panel: #131c2e; --panel2: #1a2540; --text: #e6edf7; --muted: #8ea0bd;
+    --accent: #4cc3ff; --warn: #ffb44c; --line: #2a3a57; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; color: var(--accent); letter-spacing: 2px; }
+  h1 a { float: right; font-size: 15px; letter-spacing: 0; color: var(--muted); }
+  h2 { margin: 0 0 8px; font-size: 17px; }
+  h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); }
+  .panel { background: var(--panel); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, input, textarea { font: inherit; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #00121c; border: none; font-weight: 600; }
+  button.small { padding: 6px 10px; font-size: 14px; }
+  button.danger { color: #ff8a8a; }
+  input { flex: 1; min-width: 0; }
+  textarea { width: 100%; min-height: 160px; resize: vertical; white-space: pre-wrap; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .warn { color: var(--warn); font-size: 14px; }
+  #beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .bed { text-align: left; display: grid; gap: 2px; padding: 10px 12px; }
+  .bed b { color: var(--accent); }
+  .bed.sel { outline: 2px solid var(--accent); }
+  .bed.off { opacity: .55; }
+  .bed span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sec { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; }
+  .sec .txt { white-space: pre-wrap; line-height: 1.45; }
+  .sec .head { display: flex; justify-content: space-between; align-items: center; }
+  .evo { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; display: grid; gap: 4px; }
+  .evo time { color: var(--muted); font-size: 13px; }
+  details { border-top: 1px solid var(--line); padding-top: 8px; }
+  summary { cursor: pointer; color: var(--muted); }
+  details pre { white-space: pre-wrap; font: 14px/1.4 ui-monospace, monospace; background: var(--panel2);
+    padding: 10px; border-radius: 8px; }
+  .big { font-size: 24px; font-weight: 700; }
+  .badge { background: var(--panel2); border-radius: 99px; padding: 2px 10px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🩺 PACIENTES <a id="home" href="/">← Jarvis</a></h1>
+
+  <div class="panel">
+    <h2>Pegar papelería</h2>
+    <textarea id="texto" placeholder="Pega aquí la historia clínica, nota de evolución, laboratorios… Puedes pegar varios pacientes juntos si cada uno empieza con «Cama N».
+
+Ejemplo:
+Cama 1: María López, 54 años, femenino
+Motivo de consulta: dolor abdominal
+Antecedentes: DM2 hace 10 años
+Diagnóstico: colecistitis aguda
+Plan: ayuno, antibiótico"></textarea>
+    <div class="row">
+      <input id="inCama" placeholder="Cama (opcional)" style="max-width:150px">
+      <input id="inNombre" placeholder="Nombre (opcional, si no viene en el texto)">
+      <button class="primary" id="guardar">Organizar y guardar</button>
+    </div>
+    <div id="resultado" class="muted"></div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <input id="q" placeholder="Buscar por nombre o número de cama…" autocomplete="off">
+      <label class="muted"><input type="checkbox" id="todos" style="flex:none"> incluir altas</label>
+    </div>
+    <div id="beds"></div>
+  </div>
+
+  <div class="panel" id="ficha" hidden></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const KEY = new URLSearchParams(location.search).get("key") || "";
+const withKey = (url) => KEY ? url + (url.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(KEY) : url;
+$("home").href = withKey("/");
+let current = null;
+
+async function api(url, opts = {}) {
+  const r = await fetch(withKey(url), { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.headers.get("content-type")?.includes("json") ? r.json() : r.text();
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? e.className = v : k.startsWith("on") ? e[k] = v : e.setAttribute(k, v);
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+
+async function buscar() {
+  const q = $("q").value.trim();
+  const { pacientes } = await api(`/api/pacientes?q=${encodeURIComponent(q)}&todos=${$("todos").checked}`);
+  const box = $("beds");
+  box.replaceChildren();
+  if (!pacientes.length) box.append(el("div", { class: "muted" }, q ? "No encontré a nadie con eso." : "Aún no hay pacientes. Pega su papelería arriba."));
+  for (const p of pacientes) {
+    box.append(el("button", { class: "bed" + (current === p.id ? " sel" : "") + (p.activo ? "" : " off"), onclick: () => abrir(p.id) },
+      el("b", {}, `Cama ${p.cama || "—"}${p.activo ? "" : " · alta"}`),
+      el("div", {}, p.nombre || "Sin nombre"),
+      el("span", {}, (p.diagnosticos || p.motivo || "").split("\n")[0])));
+  }
+  if (q && pacientes.length === 1) abrir(pacientes[0].id);
+}
+
+async function abrir(id) {
+  current = id;
+  const p = await api(`/api/pacientes/${id}`);
+  const f = $("ficha");
+  f.hidden = false;
+  f.replaceChildren();
+  const datos = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Exp. ${p.expediente}`].filter(Boolean).join(" · ");
+  f.append(
+    el("div", { class: "row", style: "justify-content:space-between" },
+      el("div", {}, el("div", { class: "big" }, `Cama ${p.cama || "—"} · ${p.nombre || "Sin nombre"}`),
+        el("div", { class: "muted" }, datos || "Sin edad/sexo registrados"),
+        p.activo ? null : el("span", { class: "badge" }, "Dado de alta")),
+      el("div", { class: "row" },
+        el("button", { class: "small", onclick: () => editarDatos(p) }, "✏️ Datos"),
+        el("button", { class: "small", onclick: () => copiar(p.id) }, "📋 Copiar todo"),
+        el("button", { class: "small", onclick: () => alta(p) }, p.activo ? "Dar de alta" : "Reingresar"),
+        el("button", { class: "small danger", onclick: () => borrar(p) }, "Borrar"))));
+
+  let evoPuesta = !p.evolucion.length;
+  for (const k of Object.keys(p.titulos).filter(k => k !== "evolucion")) {
+    if (k === "plan" && !evoPuesta) { agregarEvolucion(f, p); evoPuesta = true; }
+    if (!p.secciones[k]) continue;
+    const txt = el("div", { class: "txt" }, p.secciones[k]);
+    f.append(el("div", { class: "sec" },
+      el("div", { class: "head" }, el("h3", {}, p.titulos[k]),
+        el("button", { class: "small", onclick: () => editarSeccion(p, k, txt) }, "Editar")), txt));
+  }
+  if (!evoPuesta) agregarEvolucion(f, p);
+  const docs = el("details", {}, el("summary", {}, `Papelería original (${p.documentos.length})`));
+  for (const d of [...p.documentos].reverse()) {
+    docs.append(el("div", { class: "row", style: "margin-top:10px" },
+      el("b", {}, `${d.fecha} · ${d.tipo}`),
+      el("button", { class: "small danger", onclick: () => borrarDoc(d) }, "Quitar")),
+      el("pre", {}, d.texto));
+  }
+  f.append(docs);
+  f.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function agregarEvolucion(f, p) {
+  const sec = el("div", { class: "sec" }, el("h3", {}, `Evolución (${p.evolucion.length})`));
+  for (const e of [...p.evolucion].reverse()) {
+    sec.append(el("div", { class: "evo" }, el("time", {}, e.fecha), el("div", { class: "txt" }, e.texto)));
+  }
+  f.append(sec);
+}
+
+function editarSeccion(p, k, txt) {
+  const ta = el("textarea", {}, p.secciones[k]);
+  const save = el("button", { class: "small primary", onclick: async () => {
+    await api(`/api/pacientes/${p.id}`, { method: "PATCH", body: JSON.stringify({ secciones: { [k]: ta.value } }) });
+    abrir(p.id); buscar();
+  } }, "Guardar");
+  txt.replaceWith(el("div", { style: "display:grid;gap:6px" }, ta, el("div", {}, save)));
+}
+
+async function editarDatos(p) {
+  const cambios = {};
+  for (const [k, label] of [["cama", "Cama"], ["nombre", "Nombre"], ["edad", "Edad"], ["sexo", "Sexo"], ["expediente", "Expediente"]]) {
+    const v = prompt(label, p[k] || "");
+    if (v === null) return;
+    cambios[k] = v;
+  }
+  await api(`/api/pacientes/${p.id}`, { method: "PATCH", body: JSON.stringify(cambios) });
+  abrir(p.id); buscar();
+}
+
+async function copiar(id) {
+  const t = await api(`/api/pacientes/${id}/texto`);
+  await navigator.clipboard.writeText(t).then(() => alert("Copiado"), () => prompt("Copia el texto:", t));
+}
+
+async function alta(p) {
+  await api(`/api/pacientes/${p.id}`, { method: "PATCH", body: JSON.stringify({ activo: !p.activo }) });
+  abrir(p.id); buscar();
+}
+
+async function borrar(p) {
+  if (!confirm(`¿Borrar por completo el expediente de ${p.nombre || "este paciente"}? No se puede deshacer.`)) return;
+  await api(`/api/pacientes/${p.id}`, { method: "DELETE" });
+  current = null; $("ficha").hidden = true; buscar();
+}
+
+async function borrarDoc(d) {
+  if (!confirm("¿Quitar este documento del expediente?")) return;
+  await api(`/api/documentos/${d.id}`, { method: "DELETE" });
+  abrir(current);
+}
+
+$("guardar").onclick = async () => {
+  const texto = $("texto").value;
+  if (!texto.trim()) return;
+  $("guardar").disabled = true;
+  $("resultado").textContent = "Organizando…";
+  try {
+    const { guardados } = await api("/api/pacientes/ingresar", { method: "POST",
+      body: JSON.stringify({ texto, cama: $("inCama").value, nombre: $("inNombre").value }) });
+    const box = $("resultado");
+    box.replaceChildren();
+    for (const g of guardados) {
+      box.append(el("div", {}, `${g.nuevo ? "Nuevo" : "Actualizado"}: cama ${g.cama || "—"} · ${g.nombre || "sin nombre"} (${g.tipo}: ${g.secciones.length} secciones)`));
+      if (g.aviso) box.append(el("div", { class: "warn" }, g.aviso));
+    }
+    $("texto").value = $("inCama").value = $("inNombre").value = "";
+    await buscar();
+    if (guardados.length === 1) abrir(guardados[0].id);
+  } catch (e) {
+    $("resultado").textContent = "Error: " + e.message;
+  } finally {
+    $("guardar").disabled = false;
+  }
+};
+
+let t;
+$("q").oninput = () => { clearTimeout(t); t = setTimeout(buscar, 200); };
+$("todos").onchange = buscar;
+buscar();
+</script>
+</body>
+</html>

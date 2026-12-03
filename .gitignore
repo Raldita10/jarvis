@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 server/.env
 .pytest_cache/
+server/data/

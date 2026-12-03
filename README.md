@@ -68,6 +68,28 @@ arranca Jarvis y escríbele `/start`. Te responderá con tu id; ponlo en
 `TELEGRAM_ALLOWED_USER_ID` y reinicia. Comandos: `/tablero`, `/fen <FEN>`, `/nueva`, o
 simplemente escríbele.
 
+## Expedientes de pacientes
+
+Abre <http://localhost:8000/pacientes> (o el botón 🩺 Pacientes en la página principal).
+
+1. **Pega la papelería** (historia clínica, nota de evolución, laboratorios…) y pulsa
+   "Organizar y guardar". Jarvis la reparte en secciones: motivo de consulta, padecimiento
+   actual, antecedentes, alergias, signos vitales, exploración física, laboratorios,
+   diagnósticos, evolución, plan, pronóstico y pendientes.
+2. Puedes pegar **varios pacientes juntos** si cada uno empieza con `Cama N`, por ejemplo
+   `Cama 1: María López, 54 años, femenino`.
+3. Las notas nuevas de la misma cama o el mismo nombre se **unen al mismo expediente**: la
+   evolución se va acumulando por fecha y el plan/diagnóstico muestran lo más reciente. La
+   papelería original siempre se guarda tal cual.
+4. **Busca** por nombre (sin importar acentos ni mayúsculas) o por cama (`3` o `cama 3`).
+5. Desde la ficha puedes corregir datos, editar secciones, copiar todo el expediente en texto,
+   dar de alta o borrar.
+
+Funciona mejor si el texto trae encabezados (`Motivo de consulta:`, `Dx:`, `Plan:`…). Si Ollama
+está prendido (`PACIENTES_IA=1`), el modelo local también ordena textos sin encabezados; si no
+responde, se usan las reglas. **Todo se queda en tu PC** (`server/data/pacientes.db`, fuera de
+git); no se manda nada a internet. Si abres Jarvis desde fuera con el túnel, usa `ACCESS_KEY`.
+
 ## Pruebas
 
 ```
