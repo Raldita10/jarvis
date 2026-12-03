@@ -749,8 +749,8 @@ Cómo leer la letra a mano:
 - No resumas ni agregues datos que no estén escritos.
 - Sin markdown. Responde solo con la transcripción.`;
 
-const PROMPT_UNO = (n, cama, parte) => PROMPT_LEER(n, false)
-  .replace(/Tarea: TRANSCRIBE[\s\S]*?===\n/, "Tarea: lee TODAS las hojas y escribe directamente el expediente ordenado, sin transcribir hoja por hoja.\n")
+const PROMPT_UNO = (n, cama, parte, partes) => PROMPT_LEER(n, partes)
+  .replace(/Tarea: TRANSCRIBE[\s\S]*?===\n/, "Tarea: lee con cuidado TODAS las hojas completas, palabra por palabra, y escribe directamente el expediente ordenado, sin transcribir hoja por hoja. Ordenar no es resumir: no omitas ningún dato clínico (cifras, dosis, hallazgos, fechas, horas, nombres de estudios).\n")
   .replace(/- No resumas[\s\S]*$/, "") + PROMPT_ORDENAR(cama, "")
   .replace(/^Eres un médico[^\n]*\n/, (parte ? `Estas fotos son la parte ${parte} del expediente; ordena solo lo que viene en ellas. ` : "") + "\nFormato EXACTO (respeta los encabezados, cada uno al inicio de su línea con dos puntos; omite los que queden vacíos):\n")
   .replace("usa solo lo que está en la transcripción, sin inventar. Conserva las marcas (?) e [ilegible].", "usa solo lo que está en las fotos, sin inventar ni resumir de más. Marca con (?) lo dudoso y con [ilegible] lo imposible.")
@@ -808,7 +808,10 @@ async function preparar(file){
     c.getContext("2d").drawImage(bmp, 0, y, W, h, 0, 0, c.width, c.height);
     return toJpg(c);
   };
-  const out = [await recorte(0, H)];
+  // Hojas grandes en vertical: arriba y abajo por separado, para que la letra llegue al doble de tamaño.
+  const out = W * H > 1.6e6 && H >= W
+    ? [await recorte(0, Math.round(H * 0.55)), await recorte(Math.round(H * 0.45), H - Math.round(H * 0.45))]
+    : [await recorte(0, H)];
   bmp.close?.();
   return out.filter(Boolean).length === out.length ? out : [file];
 }
@@ -834,7 +837,7 @@ async function leer(){
     for (let i = 0; i < fotos.length; i++){
       etapa = `Preparando foto ${i + 1} de ${fotos.length}`;
       const piezas = await preparar(fotos[i]);
-      if (g.length && g.length + piezas.length > Math.min(maxImgs, 10)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
+      if (g.length && g.length + piezas.length > Math.min(maxImgs, 20)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
       g.push(...piezas); partes ||= piezas.length > 1;
     }
     if (g.length) grupos.push({imgs: g, partes});
@@ -846,7 +849,7 @@ async function leer(){
     ta.value = (hecho ? hecho + "\n\n" : "") + "Leyendo…";
     const una = async i => {
       const gr = grupos[i];
-      const r = await sample(PROMPT_UNO(gr.imgs.length, cama, grupos.length > 1 ? `${i + 1} de ${grupos.length}` : ""),
+      const r = await sample(PROMPT_UNO(gr.imgs.length, cama, grupos.length > 1 ? `${i + 1} de ${grupos.length}` : "", gr.partes),
         { images: gr.imgs, signal: ctl.signal, effort: "medium", onText: ({ text }) => { etapa = "Escribiendo"; textos[i] = text; pinta(); } });
       textos[i] = r.text.trim() + (r.truncated ? "\n[Esta parte salió cortada: vuelve a leer esas fotos por separado]" : ""); pinta();
     };
