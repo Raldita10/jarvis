@@ -80,6 +80,12 @@ def test_full_flow(client):
     assert by_name[0]["cama"] == "2" and "neumonía" in by_name[0]["diagnosticos"]
     assert len(client.get("/api/pacientes").json()["pacientes"]) == 3
 
+    # Por registro: con o sin guiones, o diciendo "registro"
+    for q in ["123456", "123-456", "registro 123456", "exp 123456", "1234"]:
+        assert [p["nombre"] for p in client.get("/api/pacientes", params={"q": q}).json()["pacientes"]] \
+            == ["María Elena López"], q
+    assert client.get("/api/pacientes", params={"q": "cama 123456"}).json()["pacientes"] == []
+
     p = client.get(f"/api/pacientes/{g[0]['id']}").json()
     assert p["secciones"]["plan"] == "iniciar dieta blanda"   # el plan más nuevo
     assert p["secciones"]["motivo"].startswith("dolor abdominal")  # la historia se conserva
@@ -103,3 +109,15 @@ def test_access_key(client, monkeypatch):
     monkeypatch.setattr(config, "ACCESS_KEY", "secreta")
     assert client.get("/api/pacientes").status_code == 401
     assert client.get("/api/pacientes?key=secreta").status_code == 200
+
+
+def test_search_like_hospital_form(client):
+    texto = """Cama 7: Pedro Ramírez Soto, 50 años, masculino
+No. Registro Médico: 555-123
+Nuevo registro 202600001
+Motivo de consulta: dolor abdominal"""
+    client.post("/api/pacientes/ingresar", json={"texto": texto})
+    for q in ["ramirez", "Pedro Ramírez", "555123", "555-123", "registro 555123", "202600001", "7", "cama 7"]:
+        res = client.get("/api/pacientes", params={"q": q}).json()["pacientes"]
+        assert [p["nombre"] for p in res] == ["Pedro Ramírez Soto"], q
+    assert client.get("/api/pacientes", params={"q": "8"}).json()["pacientes"] == []

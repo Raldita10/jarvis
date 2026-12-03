@@ -81,7 +81,8 @@ Abre <http://localhost:8000/pacientes> (o el botón 🩺 Pacientes en la página
 3. Las notas nuevas de la misma cama o el mismo nombre se **unen al mismo expediente**: la
    evolución se va acumulando por fecha y el plan/diagnóstico muestran lo más reciente. La
    papelería original siempre se guarda tal cual.
-4. **Busca** por nombre (sin importar acentos ni mayúsculas) o por cama (`3` o `cama 3`).
+4. **Busca** por nombre (sin importar acentos ni mayúsculas), por registro o expediente
+   (`555123`, `555-123`, `registro 555123`) o por cama (`7` o `cama 7`).
 5. Desde la ficha puedes corregir datos, editar secciones, copiar todo el expediente en texto,
    dar de alta o borrar.
 

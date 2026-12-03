@@ -134,7 +134,7 @@ def _identity(text: str) -> dict:
             ident.setdefault("sexo", {"f": "Femenino", "m": "Masculino"}.get(m.group(1), m.group(1).capitalize()))
         elif m := re.search(r"\b(masculino|femenino|hombre|mujer)\b", n):
             ident.setdefault("sexo", {"hombre": "Masculino", "mujer": "Femenino"}.get(m.group(1), m.group(1).capitalize()))
-        if m := re.search(r"\b(?:expediente|registro|nss|folio)\s*(?:no\.?|#)?\s*:?\s*([\w\-/]+\d[\w\-/]*)", line, re.I):
+        if m := re.search(r"\b(?:expediente|registro(?: m[eé]dico)?|historia cl[ií]nica|nss|folio)\s*(?:no\.?|#)?\s*:?\s*([\w\-/]+\d[\w\-/]*)", line, re.I):
             ident.setdefault("expediente", m.group(1))
     return ident
 
@@ -304,13 +304,7 @@ class Records:
         sql = "SELECT * FROM pacientes" + ("" if include_discharged else " WHERE activo = 1")
         rows = [self._row(r) for r in self.db.execute(sql)]
         if q:
-            bed = clean_bed(q) if re.fullmatch(r"\s*(?:cama\s*)?\d+\s*[a-zA-Z]?\s*", q, re.I) else ""
-            if bed:
-                rows = [p for p in rows if p["cama"].upper() == bed.upper()]
-            else:
-                words = norm(q).split()
-                rows = [p for p in rows
-                        if all(w in norm(f"{p['nombre']} {p['expediente']}") for w in words)]
+            rows = [p for p in rows if _matches(p, q)]
         rows.sort(key=lambda p: (not p["activo"], _bed_key(p["cama"]), norm(p["nombre"])))
         return [{k: p[k] for k in ("id", *ID_FIELDS, "activo", "actualizado")} |
                 {"diagnosticos": p["secciones"].get("diagnosticos", ""),
@@ -414,6 +408,33 @@ class Records:
         cur = self.db.execute("DELETE FROM documentos WHERE id = ?", (doc_id,))
         self.db.commit()
         return cur.rowcount > 0
+
+
+def _digits(text: str) -> str:
+    return re.sub(r"\D", "", text or "")
+
+
+def _registros(p: dict) -> set[str]:
+    """Números de registro/expediente del paciente (también los que vengan en 'otros')."""
+    nums = {_digits(p["expediente"])}
+    nums |= {_digits(m) for m in re.findall(r"\d[\d\-/]{4,}\d", p["secciones"].get("otros", ""))}
+    return {n for n in nums if len(n) >= 4}
+
+
+def _matches(p: dict, q: str) -> bool:
+    """Busca por cama ('7', 'cama 7'), registro ('555123', '555-123', 'reg 555123') o nombre."""
+    nq = norm(q)
+    if m := re.fullmatch(r"cama\s*(?:#|no\.?|n[°º]\.?)?\s*(\d+\s*[a-z]?)", nq):
+        return p["cama"].upper() == clean_bed(m.group(1)).upper()
+    if m := re.fullmatch(r"(?:registro|reg|expediente|exp|historia clinica|hc|no)\.?\s*(?:no\.?|#)?\s*:?\s*([\d\-/ ]+)", nq):
+        return any(r == _digits(m.group(1)) for r in _registros(p))
+    if re.fullmatch(r"[\d\-/ ]+[a-z]?", nq):
+        digits = _digits(nq)
+        by_bed = re.fullmatch(r"\d+\s*[a-z]?", nq) and p["cama"].upper() == clean_bed(nq).upper()
+        by_reg = len(digits) >= 3 and any(r == digits or (len(digits) >= 4 and r.startswith(digits))
+                                          for r in _registros(p))
+        return bool(by_bed or by_reg)
+    return all(w in norm(f"{p['nombre']} {p['expediente']}") for w in nq.split())
 
 
 def doc_type(secs: dict) -> str:
