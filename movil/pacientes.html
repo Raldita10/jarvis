@@ -79,6 +79,20 @@ details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospa
 textarea.reading{background:var(--tint)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .grid2 label{font-size:13px;color:var(--muted);display:grid;gap:3px}
+.tablewrap{overflow-x:auto;margin:6px 0 10px;border:1px solid var(--line);border-radius:10px}
+table.labs{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums;min-width:100%}
+.labs th,.labs td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:top}
+.labs thead th{font-weight:600;font-size:13px;background:var(--tint)}
+.labs tbody th{text-align:left;font-weight:500;position:sticky;left:0;background:var(--bg);border-right:1px solid var(--line)}
+.labs thead th:first-child{position:sticky;left:0;text-align:left;z-index:1;border-right:1px solid var(--line);color:var(--muted)}
+.labs td.last{background:var(--tint)}
+.labs td.flag{color:var(--accent);font-weight:600}
+.labs tr:last-child>*{border-bottom:0}
+.labs .u{display:block;font-size:11px;color:var(--muted);font-weight:400}
+details.mini{padding:0 0 12px}
+details.mini summary{font-size:14px}
+.match{display:flex;gap:12px;align-items:center;background:var(--tint);border-radius:10px;padding:10px 12px;color:var(--ink)}
+.match .num{font-size:30px}
 @media(prefers-reduced-motion:no-preference){.sheet{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
 
@@ -86,6 +100,7 @@ textarea.reading{background:var(--tint)}
   <div class="top"><h1>Pacientes por cama</h1><span class="count" id="count"></span></div>
   <div class="search">
     <input id="q" type="search" placeholder="Nombre, registro o cama" autocomplete="off" aria-label="Buscar">
+    <button id="labsBtn" style="flex:none">Labs</button>
     <button class="main" id="nuevo" style="flex:none">+ Agregar</button>
   </div>
 </header>
@@ -125,6 +140,22 @@ textarea.reading{background:var(--tint)}
       <div class="row"><button class="main" id="copiarResp">Copiar respaldo</button><span class="ok" id="respMsg"></span></div>
       <textarea id="respTxt" placeholder="Para restaurar: pega aquí un respaldo y toca Restaurar." style="min-height:120px;font:13px ui-monospace,Menlo,monospace"></textarea>
       <div class="row"><input type="file" id="respFile" accept=".json,.txt,application/json,text/plain" style="flex:1 1 200px"><button class="warn" id="restaurar">Restaurar</button><button id="cerrarResp">Cerrar</button></div>
+    </div>
+
+    <div class="panel" id="labsPanel" hidden>
+      <h2>Laboratorios</h2>
+      <div class="grid2">
+        <label>Registro largo<input id="labLargo" inputmode="numeric" autocomplete="off"></label>
+        <label>Registro corto<input id="labCorto" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <div class="ok" id="labMatch"></div>
+      <select id="labPac" hidden aria-label="Paciente"></select>
+      <label class="pick" for="labIn"><span class="big">Elegir capturas de laboratorio</span><span class="count">Toma captura de la página de resultados y elígela aquí. Se lee y se guarda sola.</span></label>
+      <input type="file" id="labIn" accept="image/*" multiple hidden>
+      <div class="thumbs" id="labThumbs"></div>
+      <textarea id="labTxt" placeholder="…o pega aquí el texto de los resultados" style="min-height:100px"></textarea>
+      <div class="row"><button class="main" id="labLeer">Leer y guardar</button><button id="labCerrar">Cerrar</button></div>
+      <div class="ok" id="labMsg"></div>
     </div>
 
     <div id="ficha"></div>
@@ -309,7 +340,7 @@ function add(item, nombre="", cama=""){
 }
 
 function registros(p){
-  const s = new Set([digits(p.expediente)]);
+  const s = new Set([digits(p.expediente), digits(p.registroLargo)]);
   for (const m of (p.secciones.otros||"").match(/\d[\d\-/]{4,}\d/g) || []) s.add(digits(m));
   return [...s].filter(x => x.length >= 4);
 }
@@ -323,7 +354,7 @@ function matches(p, q){
     const byReg = d.length >= 3 && registros(p).some(r => r === d || (d.length >= 4 && r.startsWith(d)));
     return byBed || byReg;
   }
-  const hay = norm(`${p.nombre} ${p.expediente}`);
+  const hay = norm(`${p.nombre} ${p.expediente} ${p.registroLargo||""}`);
   return nq.split(" ").every(w => hay.includes(w));
 }
 const bedKey = c => { const m = /^(\d+)(.*)/.exec(c||""); return m ? [0, +m[1], m[2]] : [1, 0, c||""]; };
@@ -339,7 +370,15 @@ function asText(p){
   const L = [`CAMA ${p.cama||"—"} · ${p.nombre||"Sin nombre"}`];
   const extra = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Registro ${p.expediente}`].filter(Boolean).join(", ");
   if (extra) L.push(extra);
-  for (const k of FICHA) if (p.secciones[k]) L.push("", TITLES[k].toUpperCase(), p.secciones[k]);
+  for (const k of FICHA){
+    if (k === "laboratorios"){
+      const d = labData(p); if (!d.length) continue;
+      L.push("", "LABORATORIOS");
+      for (const c of [...new Set(d.map(labCol))].sort()) L.push(`(${fmtFecha(c)}${c.length > 10 ? " " + c.slice(11) : ""}) ` + d.filter(r => labCol(r) === c).map(r => `${r.examen} ${r.valor}${r.unidad ? " " + r.unidad : ""}${r.flag ? (r.flag === "H" ? " ↑" : " ↓") : ""}`).join(" · "));
+      continue;
+    }
+    if (p.secciones[k]) L.push("", TITLES[k].toUpperCase(), p.secciones[k]);
+  }
   const ev = evolucion(p);
   if (ev.length){ L.push("", "EVOLUCIÓN"); for (const d of ev) L.push(`[${d.fecha}]`, d.secciones.evolucion); }
   return L.join("\n");
@@ -408,10 +447,10 @@ function section(title, text, onEdit, red, list){
 function open(id){
   current = id;
   const p = db.pacientes.find(x => x.id === id), f = $("ficha");
-  $("ingreso").hidden = $("respaldo").hidden = true;
+  hidePanels();
   f.replaceChildren();
   if (!p){ renderList(); return; }
-  const meta = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Registro ${p.expediente}`].filter(Boolean).join(" · ") || "Sin edad, sexo ni registro";
+  const meta = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Registro ${p.expediente}`, p.registroLargo && `Reg. largo ${p.registroLargo}`].filter(Boolean).join(" · ") || "Sin edad, sexo ni registro";
   const msg = el("span",{class:"ok"});
   const sheet = el("article",{class:"sheet"},
     el("div",{class:"head"}, el("div",{class:"num"}, p.cama || "—"),
@@ -420,6 +459,7 @@ function open(id){
     el("div",{class:"tools"},
       el("button",{class:"sm",id:"volver",onclick:() => { current = null; f.replaceChildren(); $("lista").hidden = false; renderList(); scrollTo(0,0); }},"← Camas"),
       el("button",{class:"sm",onclick:() => editId(p)},"Datos"),
+      el("button",{class:"sm",onclick:() => openLabs(p)},"Labs"),
       el("button",{class:"sm",onclick:() => copy(asText(p), msg)},"Copiar todo"),
       el("button",{class:"sm",onclick:() => { p.activo = !p.activo; p.actualizado = stamp(); save(); open(p.id); }}, p.activo ? "Dar de alta" : "Reingresar"),
       twoTap(el("button",{class:"sm warn"},"Borrar"), "¿Seguro? Toca otra vez", () => { db.pacientes = db.pacientes.filter(x => x.id !== p.id); save(); current = null; f.replaceChildren(); renderList(); }),
@@ -431,6 +471,7 @@ function open(id){
     return s; };
   for (const k of FICHA){
     if (k === "plan" && !evoDone){ sheet.append(evoBlock()); evoDone = true; }
+    if (k === "laboratorios"){ sheet.append(labsBlock(p)); continue; }
     if (!p.secciones[k]) continue;
     sheet.append(section(TITLES[k], p.secciones[k], body => editSec(p, k, body), k === "alergias" || k === "pendientes", ACCUM.includes(k)));
   }
@@ -461,7 +502,7 @@ function editSec(p, k, body){
 function editId(p){
   const inputs = {};
   const grid = el("div",{class:"grid2"});
-  for (const [k,label] of [["cama","Cama"],["nombre","Nombre"],["edad","Edad"],["sexo","Sexo"],["expediente","Registro"]]){
+  for (const [k,label] of [["cama","Cama"],["nombre","Nombre"],["edad","Edad"],["sexo","Sexo"],["expediente","Registro corto"],["registroLargo","Registro largo"]]){
     inputs[k] = el("input",{id:"ed-"+k}); inputs[k].value = p[k] || "";
     grid.append(el("label",{}, label, inputs[k]));
   }
@@ -471,13 +512,14 @@ function editId(p){
   $("ficha").querySelector(".tools").after(box);
 }
 
+function hidePanels(){ for (const x of ["ingreso","respaldo","labsPanel"]) $(x).hidden = true; }
 function showPanel(id){
   $("ficha").replaceChildren(); current = null;
-  $("ingreso").hidden = id !== "ingreso"; $("respaldo").hidden = id !== "respaldo";
+  for (const x of ["ingreso","respaldo","labsPanel"]) $(x).hidden = x !== id;
   $("lista").hidden = !isWide();
   renderList(); scrollTo(0,0);
 }
-function closePanels(){ $("ingreso").hidden = $("respaldo").hidden = true; $("lista").hidden = false; renderList(); }
+function closePanels(){ hidePanels(); $("lista").hidden = false; renderList(); }
 function openBackup(){ $("respMsg").textContent = ""; showPanel("respaldo"); }
 
 $("nuevo").onclick = () => { showPanel("ingreso"); $("resultado").replaceChildren(); $("texto").focus(); };
@@ -680,9 +722,181 @@ $("parar").onclick = () => ctl?.abort();
   } catch {}
 })();
 
+/* ---------- laboratorios: tabla comparativa ---------- */
+const CANON = ["Hemoglobina","Hematocrito","Leucocitos","Neutrófilos","Linfocitos","Plaquetas","Glucosa","BUN","Creatinina","Sodio","Potasio","Cloro","Calcio","Fósforo","Magnesio","Bilirrubina total","Bilirrubina directa","Bilirrubina indirecta","TGO","TGP","GGT","Fosfatasa alcalina","LDH","Albúmina","Proteínas totales","Amilasa","Lipasa","CPK","CK-MB","Troponina","PCR","Procalcitonina","Lactato","TP","INR","TTPa","Fibrinógeno","pH","pCO2","pO2","HCO3","Triglicéridos","Colesterol","HDL","LDL","Ácido valproico"];
+const ALIAS = {hb:"Hemoglobina",hgb:"Hemoglobina",hto:"Hematocrito",hct:"Hematocrito",wbc:"Leucocitos",gb:"Leucocitos","globulos blancos":"Leucocitos",neu:"Neutrófilos",neut:"Neutrófilos",lin:"Linfocitos",linf:"Linfocitos",plt:"Plaquetas",glu:"Glucosa","nitrogeno de urea":"BUN",cr:"Creatinina",crea:"Creatinina",na:"Sodio",k:"Potasio",cl:"Cloro",ca:"Calcio",p:"Fósforo",mg:"Magnesio",bt:"Bilirrubina total",bd:"Bilirrubina directa",bi:"Bilirrubina indirecta",ast:"TGO",alt:"TGP",fa:"Fosfatasa alcalina",falc:"Fosfatasa alcalina",alb:"Albúmina",ck:"CPK","ck mb":"CK-MB",ckmb:"CK-MB",ttp:"TTPa","colesterol total":"Colesterol","niveles acido valproico":"Ácido valproico",valproico:"Ácido valproico"};
+const canon = n => { const k = norm(n).replace(/[.:]/g,"").trim(); return ALIAS[k] || CANON.find(c => norm(c) === k) || (n||"").trim(); };
+const fmtFecha = f => { const [y,m,d] = f.slice(0,10).split("-"); return `${d}/${m}/${y}`; };
+
+// Lee líneas de texto tipo "(30/11/2026) Hb 13.6 · Plaquetas 382,000"
+function parseLabText(text, year){
+  const out = [];
+  for (const line of (text||"").split("\n")){
+    const m = /^\s*\((\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?)[^)]*\)\s*(.+)$/.exec(line);
+    if (!m) continue;
+    const fecha = lineDate(m[1], year); if (fecha === "9999") continue;
+    for (const item of m[2].split(/\s*[·;]\s*|,\s+(?=[A-Za-zÁÉÍÓÚáéíóú])/)){
+      const v = /^([A-Za-zÁÉÍÓÚáéíóúñÑ][^0-9]*?)\s*:?\s+([<>]?-?\d[\d.,]*)\s*(%|[A-Za-zµ\/³]+(?:\/[A-Za-zµ³]+)?)?/.exec(item.trim());
+      if (v) out.push({fecha, examen: canon(v[1]), valor: v[2].replace(/,(?=\d{3}\b)/g,""), unidad: v[3]||"", fuente:"nota"});
+    }
+  }
+  return out;
+}
+const labCol = r => r.fecha + (r.hora ? " " + r.hora : "");
+function labData(p){
+  const year = +((p.documentos.at(-1)?.fecha) || today()).slice(0,4);
+  const map = new Map();
+  for (const r of parseLabText(p.secciones.laboratorios, year)) map.set(labCol(r)+"|"+r.examen, r);
+  for (const r of p.labs||[]){ map.delete(r.fecha+"|"+r.examen); map.set(labCol(r)+"|"+r.examen, r); }
+  return [...map.values()];
+}
+function labTable(p){
+  const data = labData(p); if (!data.length) return null;
+  const cols = [...new Set(data.map(labCol))].sort();
+  const names = [...new Set(data.map(r => r.examen))].sort((a,b) => { const i = CANON.indexOf(a), j = CANON.indexOf(b); return ((i<0?999:i) - (j<0?999:j)) || a.localeCompare(b); });
+  const cell = new Map(data.map(r => [labCol(r)+"|"+r.examen, r]));
+  const unit = n => [...data].reverse().find(r => r.examen === n && r.unidad)?.unidad || "";
+  const head = el("tr",{}, el("th",{},"Examen"));
+  for (const c of cols) head.append(el("th",{}, fmtFecha(c).slice(0,5), el("span",{class:"u"}, c.length > 10 ? c.slice(11) : fmtFecha(c).slice(6))));
+  const body = el("tbody");
+  for (const n of names){
+    const tr = el("tr",{}, el("th",{scope:"row"}, n, unit(n) && el("span",{class:"u"}, unit(n))));
+    cols.forEach((c,i) => { const r = cell.get(c+"|"+n), td = el("td",{class: i === cols.length-1 ? "last" : ""});
+      if (r){ td.textContent = r.valor;
+        if (r.flag === "H" || r.flag === "L"){ td.classList.add("flag"); td.textContent += r.flag === "H" ? " ↑" : " ↓"; }
+        if (r.ref) td.title = "Ref. " + r.ref; }
+      tr.append(td); });
+    body.append(tr);
+  }
+  const wrap = el("div",{class:"tablewrap"}, el("table",{class:"labs"}, el("thead",{}, head), body));
+  setTimeout(() => { wrap.scrollLeft = wrap.scrollWidth; }, 0);
+  return {wrap, cols};
+}
+function labsBlock(p){
+  const t = labTable(p);
+  const s = el("div",{class:"sec"}, el("div",{class:"bar"}, el("span",{},"Laboratorios"), el("button",{onclick:() => openLabs(p)},"+ Agregar")));
+  if (!t){ s.append(el("div",{class:"txt",style:"color:var(--muted)"},"Sin laboratorios. Toca «+ Agregar» para leer una captura del sistema de laboratorio.")); return s; }
+  s.append(t.wrap);
+  const det = el("details",{class:"mini"}, el("summary",{},"Fechas y texto"));
+  for (const c of [...t.cols].reverse()){
+    det.append(el("div",{class:"row",style:"justify-content:space-between;margin-top:6px"}, el("span",{}, fmtFecha(c) + (c.length > 10 ? " " + c.slice(11) : "")),
+      twoTap(el("button",{class:"sm warn"},"Quitar"), "¿Quitar esta fecha?", () => {
+        p.labs = (p.labs||[]).filter(r => labCol(r) !== c);
+        if (p.secciones.laboratorios) p.secciones.laboratorios = p.secciones.laboratorios.split("\n").filter(l => lineDate(l, +c.slice(0,4)) !== c.slice(0,10)).join("\n");
+        p.actualizado = stamp(); save(); open(p.id); })));
+  }
+  if (p.secciones.laboratorios){
+    const body = el("div",{class:"txt"}, p.secciones.laboratorios);
+    det.append(el("div",{class:"row",style:"justify-content:space-between;margin-top:10px"}, el("span",{class:"ok"},"Texto de las notas"), el("button",{class:"sm",onclick:() => editSec(p, "laboratorios", body)},"Editar")), body);
+  }
+  s.append(det);
+  return s;
+}
+
+/* ---------- apartado de laboratorios ---------- */
+let labPac = null, labFotos = [], labPend = null;
+const PROMPT_LABS = texto => `Te paso ${texto ? "el texto" : "capturas de pantalla"} de un sistema de laboratorio de un hospital de Guatemala con resultados de UN paciente. Extrae TODOS los resultados.
+
+Responde solo con JSON así:
+{"paciente":{"nombre":"","registro":""},"resultados":[{"fecha":"dd/mm/aaaa","hora":"hh:mm","examen":"","valor":"","unidad":"","referencia":"","bandera":""}]}
+
+Reglas:
+- "examen": usa exactamente uno de estos nombres cuando corresponda: ${CANON.join(", ")}. Si no está en la lista, usa el nombre corto habitual en español.
+- "valor": tal como aparece (número o texto como "Positivo"). No redondees.
+- "fecha" y "hora": las de la toma o del resultado de esa muestra. Si no hay hora, deja "".
+- "bandera": "H" si viene marcado alto o pasa del valor de referencia, "L" si está bajo, "" si es normal o no se sabe.
+- Si un mismo resultado sale repetido en varias capturas, ponlo una sola vez.
+- No inventes nada.${texto ? "\n\nTEXTO:\n" + texto : ""}`;
+
+function labMatch(){
+  const L = digits($("labLargo").value), C = digits($("labCorto").value), box = $("labMatch"), sel = $("labPac");
+  const cands = (L.length >= 4 || C.length >= 4) ? db.pacientes.filter(p => { const r = registros(p); return (L.length >= 4 && r.includes(L)) || (C.length >= 4 && r.includes(C)); }) : [];
+  box.replaceChildren();
+  if (cands.length === 1){
+    labPac = cands[0]; sel.hidden = true;
+    box.append(el("div",{class:"match"}, el("span",{class:"num"}, labPac.cama || "—"), el("span",{}, el("b",{}, labPac.nombre || "Sin nombre"), el("br"), `${labPac.edad ? labPac.edad + " años · " : ""}Registro ${labPac.expediente || "—"}`)));
+    return;
+  }
+  labPac = null;
+  sel.replaceChildren(el("option",{value:""}, "Elige al paciente…"), ...search("", false).map(p => el("option",{value:String(p.id)}, `Cama ${p.cama || "—"} · ${p.nombre || "Sin nombre"}`)));
+  sel.hidden = false;
+  box.textContent = (L || C) ? (cands.length ? "Varios pacientes tienen ese registro. Elige uno:" : "Ningún paciente tiene ese registro todavía. Elige a quién pertenece y se lo guardo:") : "Escribe el registro largo o el corto, o elige al paciente:";
+}
+$("labPac").onchange = e => { labPac = db.pacientes.find(p => String(p.id) === e.target.value) || null; };
+$("labLargo").oninput = $("labCorto").oninput = labMatch;
+
+function openLabs(p){
+  showPanel("labsPanel");
+  $("labLargo").value = p?.registroLargo || ""; $("labCorto").value = p?.expediente || "";
+  $("labTxt").value = ""; $("labMsg").replaceChildren(); labFotos = []; labPend = null; $("labThumbs").replaceChildren();
+  labMatch();
+  if (p && !labPac){ labPac = p; $("labPac").value = String(p.id); }
+}
+
+function guardarLabs(p, res){
+  const L = digits($("labLargo").value), C = digits($("labCorto").value);
+  if (L && !p.registroLargo) p.registroLargo = L;
+  if (C && !p.expediente) p.expediente = C;
+  p.labs ??= [];
+  const year = new Date().getFullYear(); let nuevos = 0;
+  for (const r of res){
+    const fecha = lineDate(String(r.fecha||""), year); if (fecha === "9999" || !r.examen || r.valor === "" || r.valor == null) continue;
+    const item = {fecha, hora: /^\d{1,2}:\d{2}$/.test(r.hora||"") ? r.hora.padStart(5,"0") : "", examen: canon(String(r.examen)), valor: String(r.valor).trim(), unidad: String(r.unidad||"").trim(), ref: String(r.referencia||"").trim(), flag: r.bandera === "H" || r.bandera === "L" ? r.bandera : "", fuente:"lab"};
+    const i = p.labs.findIndex(x => labCol(x) === labCol(item) && x.examen === item.examen);
+    if (i >= 0) p.labs[i] = item; else { p.labs.push(item); nuevos++; }
+  }
+  p.actualizado = stamp(); save();
+  const fechas = new Set(res.map(r => r.fecha)).size;
+  return `${nuevos} resultado${nuevos === 1 ? "" : "s"} nuevo${nuevos === 1 ? "" : "s"} de ${fechas} fecha${fechas === 1 ? "" : "s"} para cama ${p.cama || "—"} · ${p.nombre}.`;
+}
+
+async function leerLabs(){
+  const box = $("labMsg"); box.replaceChildren();
+  const say = t => { box.replaceChildren(el("div",{}, t)); };
+  if (!labPac) return say("Primero indica de qué paciente son (registro o lista).");
+  const texto = $("labTxt").value.trim();
+  if (!labFotos.length && !texto) return say("Elige capturas o pega el texto de los resultados.");
+  if (!sample) return say("La lectura no está disponible aquí. Abre el enlace en la app de Claude o en claude.ai.");
+  $("labLeer").disabled = true; const t0 = Date.now();
+  const tick = setInterval(() => say(`Leyendo laboratorios… ${Math.round((Date.now()-t0)/1000)} s`), 1000);
+  try {
+    let imgs = []; for (const f of labFotos) imgs.push(...await preparar(f));
+    const grupos = []; for (let i = 0; i < imgs.length; i += Math.min(maxImgs, 6)) grupos.push(imgs.slice(i, i + Math.min(maxImgs, 6)));
+    const partes = await Promise.all((grupos.length ? grupos : [null]).map(g => sample.json(PROMPT_LABS(g ? "" : texto), g ? {images: g, effort: "low"} : {effort: "low"})));
+    if (grupos.length && texto) partes.push(await sample.json(PROMPT_LABS(texto), {effort: "low"}));
+    clearInterval(tick);
+    const res = partes.flatMap(x => Array.isArray(x?.resultados) ? x.resultados : []);
+    const nombreLab = partes.map(x => x?.paciente?.nombre).find(Boolean) || "";
+    if (!res.length) return say("No encontré resultados en lo que mandaste. Prueba con una captura más clara.");
+    const pals = s => new Set(norm(s).split(" ").filter(w => w.length >= 4));
+    const a = pals(nombreLab), b = pals(labPac.nombre);
+    const p = labPac;
+    if (nombreLab && b.size && ![...a].some(w => b.has(w))){
+      box.replaceChildren(el("div",{style:"color:var(--accent)"}, `Ojo: la captura dice «${nombreLab}» y elegiste a «${p.nombre}». No guardé nada.`),
+        el("div",{class:"row",style:"margin-top:8px"}, el("button",{class:"sm",onclick:() => { say(guardarLabs(p, res)); open(p.id); }},"Guardar de todos modos")));
+      return;
+    }
+    const resumen = guardarLabs(p, res);
+    open(p.id);
+    const m = document.querySelector("#ficha .tools"); if (m) m.after(el("div",{class:"note",style:"margin:0 16px 12px"}, resumen));
+  } catch (e) {
+    clearInterval(tick);
+    say(e?.code === "invalid_json" ? "No pude ordenar los resultados. Toca «Leer y guardar» otra vez." : `${ERR[e?.code] || "No se pudo leer ahora."} (código: ${e?.code || "desconocido"})`);
+  } finally { clearInterval(tick); $("labLeer").disabled = false; }
+}
+$("labIn").onchange = e => {
+  labFotos = labFotos.concat([...e.target.files]); e.target.value = "";
+  const tb = $("labThumbs"); tb.replaceChildren();
+  for (const f of labFotos){ const img = el("img",{alt:"Captura de laboratorio"}); img.src = URL.createObjectURL(f); img.onload = () => URL.revokeObjectURL(img.src); tb.append(img); }
+  if (labPac) leerLabs(); else labMatch();
+};
+$("labLeer").onclick = leerLabs;
+$("labCerrar").onclick = closePanels;
+$("labsBtn").onclick = () => openLabs(current ? db.pacientes.find(p => p.id === current) : null);
+
 let t;
 $("q").oninput = () => { clearTimeout(t); t = setTimeout(() => {
-  if (!isWide()){ $("lista").hidden = false; $("ficha").replaceChildren(); $("ingreso").hidden = $("respaldo").hidden = true; }
+  if (!isWide()){ $("lista").hidden = false; $("ficha").replaceChildren(); hidePanels(); }
   const rows = renderList();
   if ($("q").value.trim() && rows.length === 1) open(rows[0].id);
 }, 250); };
