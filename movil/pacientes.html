@@ -66,6 +66,12 @@ details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monosp
 .row>input{flex:1 1 140px;width:auto}
 .ok{font-size:14px}
 .ok div{padding:2px 0}
+.fotos{display:grid;gap:10px;border-bottom:2px dashed var(--line);padding-bottom:12px}
+.pick{display:grid;gap:2px;place-items:center;text-align:center;border:2px dashed var(--line);border-radius:6px;padding:18px 12px;background:var(--paper);cursor:pointer}
+.pick .big{font-weight:800;font-stretch:80%;font-size:20px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
+.thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border:2px solid var(--line);border-radius:4px;display:block}
+textarea.reading{background:var(--paper2)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .grid2 label{font-size:13px;font-weight:700;display:grid;gap:3px}
 @media(prefers-reduced-motion:no-preference){.sheet{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
@@ -75,7 +81,7 @@ details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monosp
   <div class="top"><h1>Pacientes por cama</h1><span class="count" id="count"></span></div>
   <div class="search">
     <input id="q" type="search" placeholder="Nombre, registro o cama" autocomplete="off" aria-label="Buscar">
-    <button class="main" id="nuevo" style="flex:none">+ Pegar</button>
+    <button class="main" id="nuevo" style="flex:none">+ Agregar</button>
   </div>
 </header>
 
@@ -91,7 +97,14 @@ details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monosp
 
   <section id="derecha">
     <div class="panel" id="ingreso" hidden>
-      <h2>Pegar papelería</h2>
+      <h2>Agregar papelería</h2>
+      <div class="fotos" id="fotos" hidden>
+        <label class="pick" for="fotoIn"><span class="big">Tomar o elegir fotos</span><span class="count">Una hoja por foto, de cerca y con buena luz. Claude las lee y las ordena.</span></label>
+        <input type="file" id="fotoIn" accept="image/*" multiple hidden>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="row" id="fotoBtns" hidden><button class="main" id="leer">Leer fotos</button><button id="parar" hidden>Detener</button><button id="quitarFotos">Quitar fotos</button></div>
+        <div class="ok" id="fotoMsg"></div>
+      </div>
       <textarea id="texto" placeholder="Pega la historia clínica, la evolución, los laboratorios… Si son varios pacientes, que cada uno empiece con «Cama N».&#10;&#10;Cama 3: Ana Ruiz, 30 años, femenino&#10;Registro: 555123&#10;Motivo de consulta: cefalea&#10;Diagnóstico: migraña&#10;Plan: analgesia"></textarea>
       <div class="row">
         <input id="inCama" placeholder="Cama (opcional)" inputmode="numeric" style="flex:0 1 130px">
@@ -476,6 +489,97 @@ twoTap($("restaurar"), "Reemplaza todo. ¿Seguro?", () => {
     save(); $("respMsg").textContent = `Restaurados ${db.pacientes.length} pacientes.`; $("respTxt").value = ""; renderList();
   } catch { $("respMsg").textContent = "Ese texto no es un respaldo válido."; }
 });
+
+/* ---------- leer fotos con Claude ---------- */
+let fotos = [], sample = null, maxFotos = 5, ctl = null;
+const PROMPT = cama => `Ayudas a un médico de un hospital de Guatemala. Te paso fotos de papelería clínica de UN solo paciente (historia clínica, notas de evolución, registros operatorios, laboratorios, informes de imagen o EEG). Pueden venir de cabeza, torcidas o con letra a mano.
+
+Transcribe todo lo que se lea y ordénalo como texto plano con este formato exacto:
+Línea 1: ${cama ? `Cama ${cama}: ` : "Cama N: (la cama que aparezca; si no aparece, empieza con Nombre: ) "}Nombre completo, edad años, sexo
+Línea 2: Registro: número de registro o historia clínica (como aparece)
+Línea 3: Fecha: dd/mm/aaaa del documento más reciente
+Si un dato no coincide entre hojas (nombre escrito distinto, peso), agrega después líneas que empiecen con "Nota de lectura:".
+Después, solo los encabezados que tengan contenido, cada uno al inicio de su línea y seguido de dos puntos:
+Motivo de consulta:
+Padecimiento actual:
+Antecedentes:
+Alergias:
+Medicamentos:
+Signos vitales:
+Exploración física:
+Laboratorios: (también imagen, EEG, cultivos y pendientes de resultado; una línea por estudio que empiece con su fecha entre paréntesis, ej. (30/11))
+Diagnóstico:
+Evolución: (notas de evolución y registros operatorios, cada uno con su fecha y hora)
+Plan:
+Pendientes:
+
+Reglas:
+- Copia el contenido clínico tal como está escrito, con sus valores y unidades. No inventes, no completes ni interpretes nada.
+- Lo que no se pueda leer: [ilegible]. Lo que leas con duda: la palabra seguida de [dudoso].
+- Para presión arterial escribe "TA", nunca "PA" al inicio de una línea.
+- Sin markdown: nada de asteriscos, almohadillas ni tablas.
+- Responde solo con el texto ordenado.`;
+
+function showThumbs(){
+  const box = $("thumbs"); box.replaceChildren();
+  for (const f of fotos){ const img = el("img",{alt:"Foto de papelería"}); img.src = URL.createObjectURL(f); img.onload = () => URL.revokeObjectURL(img.src); box.append(img); }
+  $("fotoBtns").hidden = !fotos.length;
+  $("fotoMsg").textContent = fotos.length ? `${fotos.length} foto${fotos.length > 1 ? "s" : ""} lista${fotos.length > 1 ? "s" : ""}.` + (fotos.length > maxFotos ? ` Se leen de ${maxFotos} en ${maxFotos}.` : "") : "";
+}
+$("fotoIn").onchange = e => { fotos = fotos.concat([...e.target.files]); e.target.value = ""; showThumbs(); };
+$("quitarFotos").onclick = () => { fotos = []; showThumbs(); };
+$("parar").onclick = () => ctl?.abort();
+
+const ERR = {
+  not_granted: "No se dio permiso para usar Claude en esta página.",
+  sampling_disabled: "Claude no está disponible en esta cuenta.",
+  images_unavailable: "Aquí no se pueden mandar fotos a Claude.",
+  rate_limited: "Llegaste al límite de uso por ahora. Intenta más tarde.",
+  image_rejected: "Alguna foto no se pudo abrir. Prueba con otra.",
+  refused: "Claude no quiso leer estas fotos.",
+  session_expired: "Tu sesión de Claude venció: vuelve a entrar.",
+  empty_completion: "No salió texto. Prueba con fotos más nítidas.",
+};
+
+$("leer").onclick = async () => {
+  if (!sample || !fotos.length) return;
+  const ta = $("texto"), prev = ta.value.trim(), cama = cleanBed($("inCama").value);
+  const lotes = []; for (let i = 0; i < fotos.length; i += maxFotos) lotes.push(fotos.slice(i, i + maxFotos));
+  $("leer").disabled = true; $("parar").hidden = false; $("guardar").disabled = true; ta.classList.add("reading");
+  let hecho = prev;
+  try {
+    for (let i = 0; i < lotes.length; i++){
+      ctl = new AbortController();
+      $("fotoMsg").textContent = `Leyendo${lotes.length > 1 ? ` grupo ${i+1} de ${lotes.length}` : ""}… puede tardar uno o dos minutos.`;
+      const base = hecho ? hecho + "\n\n" : "";
+      const { text, truncated } = await sample(PROMPT(cama), { images: lotes[i], modelTier: "complex", signal: ctl.signal,
+        onText: ({ text }) => { ta.value = base + text; ta.scrollTop = ta.scrollHeight; } });
+      hecho = base + text.trim();
+      ta.value = hecho;
+      if (truncated) $("fotoMsg").textContent = "El texto salió cortado: lee menos fotos a la vez.";
+    }
+    fotos = []; showThumbs();
+    $("fotoMsg").textContent = "Listo. Revisa el texto (busca [ilegible] y [dudoso]) y toca «Organizar y guardar».";
+  } catch (e) {
+    ta.value = e.code === "refused" ? hecho : (e.text ? (hecho ? hecho + "\n\n" : "") + e.text : hecho);
+    $("fotoMsg").textContent = e.code === "cancelled" ? "Detenido." : (ERR[e.code] || "No se pudo leer ahora. Intenta de nuevo.");
+    if (["not_granted","sampling_disabled","images_unavailable"].includes(e.code)) $("fotos").hidden = true;
+  } finally {
+    $("leer").disabled = false; $("parar").hidden = true; $("guardar").disabled = false; ta.classList.remove("reading");
+  }
+};
+
+(async () => {
+  try {
+    sample = await window.claude?.use?.("sample");
+    if (!sample) return;
+    const lim = await sample.limits().catch(() => null);
+    if (!lim?.images) return;
+    maxFotos = lim.images.maxCount || 5;
+    $("fotoIn").accept = lim.images.mediaTypes?.join(",") || "image/*";
+    $("fotos").hidden = false;
+  } catch {}
+})();
 
 let t;
 $("q").oninput = () => { clearTimeout(t); t = setTimeout(() => {
