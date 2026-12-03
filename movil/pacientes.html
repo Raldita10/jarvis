@@ -11,7 +11,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-#ficha{scroll-margin-top:130px}
+#ficha{scroll-margin-top:190px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 .pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:14px 12px}
@@ -31,7 +31,7 @@ button.main{background:var(--accent);color:var(--accentInk);border-color:var(--a
 button.warn{color:var(--accent)}
 button.sm{min-height:36px;padding:4px 12px;font-size:14px}
 .wrap{display:grid;gap:20px;padding-block:16px 48px}
-@media(min-width:900px){.wrap{grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}.wrap>#lista{position:sticky;top:130px}#volver{display:none}}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}.wrap>#lista{position:sticky;top:190px}#volver{display:none}}
 .note{background:var(--tint);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .note.red{color:var(--accent)}
 .beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
@@ -93,18 +93,45 @@ details.mini{padding:0 0 12px}
 details.mini summary{font-size:14px}
 .match{display:flex;gap:12px;align-items:center;background:var(--tint);border-radius:10px;padding:10px 12px;color:var(--ink)}
 .match .num{font-size:30px}
+.nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+.nav button{padding:8px 6px}
+.badge{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:99px;background:var(--accent);color:var(--accentInk);font-size:12px;line-height:20px;text-align:center}
+.badge:empty{display:none}
+.count .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin:0 4px 1px 8px}
+.count .dot.on{background:#3d8b5a}
+.bed .pn{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--accent);margin-top:4px}
+.checks{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:2px}
+.checks li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:6px 0;border-bottom:1px dashed var(--line)}
+.checks li:last-child{border-bottom:0}
+.checks input[type=checkbox]{width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent)}
+.checks .t{line-height:1.4;overflow-wrap:anywhere}
+.checks .w{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.checks li.done .t{text-decoration:line-through;color:var(--muted)}
+.checks .x{min-height:28px;padding:0 8px;font-size:13px;color:var(--muted);border-color:transparent;background:transparent}
+.addt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9em) auto;gap:6px;padding:4px 0 12px}
+.addt input{padding:8px 10px}
+@media(max-width:480px){.addt{grid-template-columns:1fr 1fr}.addt input:first-child{grid-column:1/-1}}
+.sec.tareas{background:var(--tint)}
+.sec.tareas .addt input{background:var(--bg)}
+.grupo{border:1px solid var(--line);border-radius:12px;padding:10px 12px 4px}
+.grupo .gh{all:unset;cursor:pointer;display:flex;gap:10px;align-items:baseline;font-weight:600}
+.grupo .gh .num{font-size:22px}
 @media(prefers-reduced-motion:no-preference){.sheet{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
 
 <header class="pad">
   <div class="top"><h1>Pacientes por cama</h1><span class="count" id="count"></span></div>
   <div class="search">
-    <input id="q" type="search" placeholder="Nombre, registro o cama" autocomplete="off" aria-label="Buscar">
-    <button id="labsBtn" style="flex:none">Labs</button>
-    <button class="main" id="nuevo" style="flex:none">+ Agregar</button>
+    <input id="q" type="search" placeholder="Buscar por nombre, registro o cama" autocomplete="off" aria-label="Buscar">
   </div>
+  <nav class="nav">
+    <button id="pendBtn">Pendientes<span class="badge" id="pendN"></span></button>
+    <button id="labsBtn">Labs</button>
+    <button class="main" id="nuevo">+ Agregar</button>
+  </nav>
 </header>
 
+<datalist id="servicios"><option value="Cardiología"><option value="Neurología"><option value="Neumología"><option value="Nefrología"><option value="Infectología"><option value="Gastroenterología"><option value="Endocrinología"><option value="Hematología"><option value="Cirugía"><option value="Traumatología"><option value="Psiquiatría"><option value="Medicina interna"><option value="Jefe de servicio"></datalist>
 <div class="wrap pad">
   <section id="lista">
     <div id="avisos" style="display:grid;gap:8px"></div>
@@ -156,6 +183,11 @@ details.mini summary{font-size:14px}
       <textarea id="labTxt" placeholder="…o pega aquí el texto de los resultados" style="min-height:100px"></textarea>
       <div class="row"><button class="main" id="labLeer">Leer y guardar</button><button id="labCerrar">Cerrar</button></div>
       <div class="ok" id="labMsg"></div>
+    </div>
+
+    <div class="panel" id="pendPanel" hidden>
+      <div class="row" style="justify-content:space-between"><h2>Pendientes de todos</h2><button class="sm" id="pendCerrar">Cerrar</button></div>
+      <div id="pendLista" style="display:grid;gap:10px"></div>
     </div>
 
     <div id="ficha"></div>
@@ -299,12 +331,102 @@ function docType(s){
 /* ---------- almacenamiento ---------- */
 let db = {pacientes: [], nextId: 1, respaldo: "", ejemplos: false};
 let canSave = true;
+function newId(){ db.nextId = Math.max((db.nextId||1) + 1, Date.now()); return db.nextId; }
 function load(){
-  try { const r = localStorage.getItem(KEY); if (r) { db = Object.assign(db, JSON.parse(r)); return true; } }
+  try { const r = localStorage.getItem(KEY); if (r) { db = Object.assign(db, JSON.parse(r)); db.pacientes.forEach(prep); return true; } }
   catch { canSave = false; }
   return false;
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); canSave = true; } catch { canSave = false; } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); canSave = true; } catch { canSave = false; } programarNube(); }
+
+/* Pasa los pendientes escritos como texto a casillas. */
+function prep(p){
+  p.tareas ??= [];
+  if (p.secciones?.pendientes){ agregarTareas(p, p.secciones.pendientes, ""); delete p.secciones.pendientes; }
+  return p;
+}
+function agregarTareas(p, texto, quien, fecha){
+  p.tareas ??= [];
+  let n = 0;
+  for (let l of String(texto).split("\n")){
+    l = l.replace(/^\s*(?:[-•*·]|\d+[.)]|\[\s?\])\s*/, "").trim();
+    if (!l || p.tareas.some(t => norm(t.texto) === norm(l))) continue;
+    p.tareas.push({id: newId(), texto: l, quien: quien || "", fecha: fecha || today(), hecho: false}); n++;
+  }
+  return n;
+}
+
+/* ---------- guardado en la cuenta (nube) ---------- */
+let nube = null, nubeEstado = "local", enviado = new Map(), tNube, cola = Promise.resolve();
+const docId = p => "p" + p.id;
+function paraNube(p){
+  let o = JSON.parse(JSON.stringify(p));
+  for (const d of o.documentos || []){ if (JSON.stringify(o).length < 200000) break; if (d.texto) d.texto = "[texto original muy largo: quedó solo en el teléfono donde se agregó]"; }
+  return o;
+}
+function programarNube(){ if (!nube) return; clearTimeout(tNube); tNube = setTimeout(subir, 400); }
+function subir(){
+  cola = cola.then(async () => {
+    const vivos = new Set();
+    try {
+      for (const p of db.pacientes){
+        if (p.ejemplo) continue;
+        const k = docId(p), body = paraNube(p), j = JSON.stringify(body); vivos.add(k);
+        if (enviado.get(k) === j) continue;
+        await nube.doc(k).set(body); enviado.set(k, j);
+      }
+      for (const k of [...enviado.keys()]) if (!vivos.has(k)){ await nube.doc(k).delete(); enviado.delete(k); }
+      if (nubeEstado !== "ok"){ nubeEstado = "ok"; pintarEstado(); }
+    } catch (e) {
+      nubeEstado = e?.code === "quota_exceeded" ? "lleno" : "error"; pintarEstado();
+      if (e?.code === "unavailable") setTimeout(programarNube, 3000 + Math.random()*2000);
+    }
+  });
+}
+function aplicarNube(snap){
+  const remotos = new Map(snap.docs.map(d => [d.id, d.data()]));
+  const porId = new Map(db.pacientes.filter(p => !p.ejemplo).map(p => [docId(p), p]));
+  const lista = [];
+  for (const [k, data] of remotos){
+    const local = porId.get(k), j = JSON.stringify(data);
+    const sucio = local && enviado.has(k) && JSON.stringify(paraNube(local)) !== enviado.get(k);
+    if (local && !sucio){ for (const x of Object.keys(local)) delete local[x]; Object.assign(local, JSON.parse(j)); prep(local); }
+    lista.push(local || prep(JSON.parse(j)));
+    if (!sucio) enviado.set(k, j);
+  }
+  for (const [k, p] of porId) if (!remotos.has(k)){
+    if (enviado.has(k) && !snap.metadata.hasPendingWrites) enviado.delete(k);   // lo borraste en otro teléfono
+    else lista.push(p);                                                          // aún no se ha subido
+  }
+  const ejemplos = lista.length ? [] : db.pacientes.filter(p => p.ejemplo);
+  if (lista.length) db.ejemplos = false;
+  db.pacientes = [...lista, ...ejemplos];
+  db.nextId = Math.max(db.nextId||1, ...db.pacientes.map(p => p.id));
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
+  if (current && !db.pacientes.some(p => p.id === current)){ current = null; $("ficha").replaceChildren(); $("lista").hidden = false; }
+  const editando = document.querySelector("#ficha textarea, #ficha .panel, #ficha input:focus");
+  if (!editando){ if (current) open(current, true); else { renderList(); if (!$("pendPanel").hidden) renderPend(); } }
+  programarNube();
+}
+function pintarEstado(){
+  const t = {ok:"guardado en tu cuenta", conectando:"conectando…", lejos:"sin conexión: se sube al volver", lleno:"tu espacio en la nube está lleno", error:"no se pudo subir; se guarda en este teléfono", local:"solo en este teléfono"}[nubeEstado];
+  const act = db.pacientes.filter(p => p.activo).length;
+  $("count").replaceChildren(`${act} en cama`, el("span",{class:"dot"+(nubeEstado === "ok" ? " on" : "")}), t);
+}
+async function conectarNube(){
+  try {
+    const [cdb, user] = await Promise.all([window.claude?.use?.("db"), window.claude?.use?.("user")]);
+    const uid = cdb && user && await user.id();
+    if (!uid){ nubeEstado = "local"; pintarEstado(); return; }
+    nube = cdb.doc("data/users/" + uid + "/expediente").collection("pacientes");
+    nubeEstado = "conectando"; pintarEstado();
+    const espera = setTimeout(() => { if (nubeEstado === "conectando"){ nubeEstado = "lejos"; pintarEstado(); } }, 10000);
+    nube.onSnapshot(snap => {
+      if (!snap.metadata.fromCache){ clearTimeout(espera); if (nubeEstado === "conectando" || nubeEstado === "lejos") nubeEstado = "ok"; }
+      aplicarNube(snap); pintarEstado();
+    }, e => { clearTimeout(espera); nubeEstado = "error"; pintarEstado(); void e; });
+  } catch { nubeEstado = "local"; pintarEstado(); }
+}
 
 function findMatch(nombre, cama){
   const act = db.pacientes.filter(p => p.activo);
@@ -324,17 +446,18 @@ function add(item, nombre="", cama=""){
   if (!p){
     const other = cama && findMatch("", cama);
     if (other) aviso = `La cama ${cama} ya tenía a ${other.nombre || "otro paciente"}. Si ya se fue, dale de alta.`;
-    p = {id: db.nextId++, nombre:"", cama:"", edad:"", sexo:"", expediente:"", secciones:{}, activo:true, documentos:[], creado: stamp()};
+    p = {id: newId(), nombre:"", cama:"", edad:"", sexo:"", expediente:"", secciones:{}, activo:true, documentos:[], creado: stamp()};
     db.pacientes.push(p); nuevo = true;
   }
   const up = {nombre, cama, edad: item.edad||"", sexo: item.sexo||"", expediente: item.expediente||""};
   for (const [k,v] of Object.entries(up)) if (v && (k === "cama" || k === "edad" || !p[k])) p[k] = v;
   for (const [k,v] of Object.entries(secs)){
+    if (k === "pendientes"){ agregarTareas(p, v, "", item.fecha); continue; }
     if (k === "otros" && p.secciones.otros && !p.secciones.otros.includes(v)) p.secciones.otros += "\n\n" + v;
     else if (ACCUM.includes(k)) p.secciones[k] = mergeChrono(p.secciones[k], v, +(item.fecha || today()).slice(0,4));
     else if (FICHA.includes(k)) p.secciones[k] = v;
   }
-  p.documentos.push({id: db.nextId++, fecha: item.fecha || today(), tipo: docType(secs), texto: item.texto || "", secciones: secs, creado: stamp()});
+  p.documentos.push({id: newId(), fecha: item.fecha || today(), tipo: docType(secs), texto: item.texto || "", secciones: secs, creado: stamp()});
   p.actualizado = stamp();
   return {p, nuevo, aviso, tipo: docType(secs), n: Object.keys(secs).length};
 }
@@ -371,6 +494,11 @@ function asText(p){
   const extra = [p.edad && `${p.edad} años`, p.sexo, p.expediente && `Registro ${p.expediente}`].filter(Boolean).join(", ");
   if (extra) L.push(extra);
   for (const k of FICHA){
+    if (k === "pendientes"){
+      const t = p.tareas || []; if (!t.length) continue;
+      L.push("", "PENDIENTES", ...t.map(x => `${x.hecho ? "[x]" : "[ ]"} ${x.texto}${x.quien ? ` (${x.quien})` : ""}`));
+      continue;
+    }
     if (k === "laboratorios"){
       const d = labData(p); if (!d.length) continue;
       L.push("", "LABORATORIOS");
@@ -407,8 +535,9 @@ async function copy(text, msgEl){
 }
 
 function renderList(){
-  const act = db.pacientes.filter(p => p.activo).length;
-  $("count").textContent = `${act} en cama`;
+  pintarEstado();
+  const np = db.pacientes.filter(p => p.activo).reduce((n,p) => n + (p.tareas||[]).filter(t => !t.hecho).length, 0);
+  $("pendN").textContent = np || "";
   const av = $("avisos"); av.replaceChildren();
   if (!canSave) av.append(el("div",{class:"note red"},"Este navegador no deja guardar. Lo que pegues se pierde al cerrar: haz respaldo."));
   if (db.ejemplos && db.pacientes.some(p => p.ejemplo)){
@@ -416,7 +545,7 @@ function renderList(){
       el("button",{class:"sm",onclick:() => { db.pacientes = db.pacientes.filter(p => !p.ejemplo); db.ejemplos = false; save(); current = null; renderAll(); }},"Borrar ejemplos")));
   }
   const reales = db.pacientes.filter(p => !p.ejemplo).length;
-  if (reales && (!db.respaldo || Date.now() - Date.parse(db.respaldo) > 3*864e5))
+  if (reales && nubeEstado !== "ok" && (!db.respaldo || Date.now() - Date.parse(db.respaldo) > 3*864e5))
     av.append(el("div",{class:"note red"}, el("span",{}, db.respaldo ? "Hace más de 3 días que no haces respaldo." : "Aún no haces respaldo de estos expedientes."),
       el("button",{class:"sm",onclick:openBackup},"Respaldar")));
   const q = $("q").value, rows = search(q, $("todos").checked), box = $("beds");
@@ -427,7 +556,8 @@ function renderList(){
     box.append(el("button",{class:"bed"+(p.id===current?" sel":"")+(p.activo?"":" off"), onclick:() => open(p.id)},
       el("div",{}, el("div",{class:"lab"}, p.activo ? "CAMA" : "ALTA"), el("div",{class:"num"}, p.cama || "—")),
       el("div",{class:"who"}, p.nombre || "Sin nombre"),
-      el("div",{class:"dx"}, dx)));
+      el("div",{class:"dx"}, dx),
+      (n => n ? el("div",{class:"pn"}, `${n} pendiente${n === 1 ? "" : "s"}`) : null)((p.tareas||[]).filter(t => !t.hecho).length)));
   }
   return rows;
 }
@@ -444,7 +574,7 @@ function section(title, text, onEdit, red, list){
   return el("div",{class:"sec"+(red?" red":"")}, el("div",{class:"bar"}, el("span",{},title), onEdit && el("button",{onclick:() => onEdit(body)},"Editar")), body);
 }
 
-function open(id){
+function open(id, quieto){
   current = id;
   const p = db.pacientes.find(x => x.id === id), f = $("ficha");
   hidePanels();
@@ -463,7 +593,8 @@ function open(id){
       el("button",{class:"sm",onclick:() => copy(asText(p), msg)},"Copiar todo"),
       el("button",{class:"sm",onclick:() => { p.activo = !p.activo; p.actualizado = stamp(); save(); open(p.id); }}, p.activo ? "Dar de alta" : "Reingresar"),
       twoTap(el("button",{class:"sm warn"},"Borrar"), "¿Seguro? Toca otra vez", () => { db.pacientes = db.pacientes.filter(x => x.id !== p.id); save(); current = null; f.replaceChildren(); renderList(); }),
-      msg));
+      msg),
+    tareasBlock(p));
   const ev = evolucion(p);
   let evoDone = !ev.length;
   const evoBlock = () => { const s = el("div",{class:"sec"}, el("div",{class:"bar"}, `Evolución (${ev.length})`));
@@ -472,6 +603,7 @@ function open(id){
   for (const k of FICHA){
     if (k === "plan" && !evoDone){ sheet.append(evoBlock()); evoDone = true; }
     if (k === "laboratorios"){ sheet.append(labsBlock(p)); continue; }
+    if (k === "pendientes") continue;
     if (!p.secciones[k]) continue;
     sheet.append(section(TITLES[k], p.secciones[k], body => editSec(p, k, body), k === "alergias" || k === "pendientes", ACCUM.includes(k)));
   }
@@ -487,7 +619,44 @@ function open(id){
   f.append(sheet);
   renderList();
   if (!isWide()) { $("lista").hidden = true; }
-  f.scrollIntoView({block:"start"});
+  if (!quieto) f.scrollIntoView({block:"start"});
+}
+
+/* ---------- pendientes con casillas ---------- */
+function tareaItem(p, t, despues){
+  const cb = el("input",{type:"checkbox","aria-label":"Hecho"}); cb.checked = !!t.hecho;
+  cb.onchange = () => { t.hecho = cb.checked; t.hechoEn = cb.checked ? stamp() : ""; p.actualizado = stamp(); save(); despues(); };
+  const quien = [t.quien, t.fecha && fmtFecha(t.fecha).slice(0,5), t.hecho && t.hechoEn && "hecho " + fmtFecha(t.hechoEn).slice(0,5)].filter(Boolean).join(" · ");
+  return el("li",{class: t.hecho ? "done" : ""}, cb,
+    el("label",{class:"t",onclick:() => cb.click()}, t.texto, quien && el("span",{class:"w"}, quien)),
+    twoTap(el("button",{class:"x","aria-label":"Quitar"},"✕"), "¿Quitar?", () => { p.tareas = p.tareas.filter(x => x.id !== t.id); p.actualizado = stamp(); save(); despues(); }));
+}
+function tareasBlock(p){
+  p.tareas ??= [];
+  const re = () => open(p.id, true);
+  const pend = p.tareas.filter(t => !t.hecho), hechas = p.tareas.filter(t => t.hecho);
+  const s = el("div",{class:"sec tareas"}, el("div",{class:"bar"}, el("span",{}, pend.length ? `Pendientes (${pend.length})` : "Pendientes")));
+  if (pend.length){ const ul = el("ul",{class:"checks"}); for (const t of pend) ul.append(tareaItem(p, t, re)); s.append(ul); }
+  const qu = el("input",{placeholder:"Qué hay que hacer","aria-label":"Pendiente nuevo",enterkeyhint:"done"});
+  const de = el("input",{placeholder:"Servicio","aria-label":"Quién lo indicó",list:"servicios"});
+  const go = () => { if (!qu.value.trim()) { qu.focus(); return; } agregarTareas(p, qu.value, de.value.trim()); p.actualizado = stamp(); save(); open(p.id, true); };
+  qu.onkeydown = de.onkeydown = e => { if (e.key === "Enter") go(); };
+  s.append(el("div",{class:"addt"}, qu, de, el("button",{class:"sm main",onclick:go},"Agregar")));
+  if (hechas.length){
+    const det = el("details",{class:"mini"}, el("summary",{}, `Hechos (${hechas.length})`));
+    const ul = el("ul",{class:"checks"}); for (const t of hechas) ul.append(tareaItem(p, t, re)); det.append(ul); s.append(det);
+  }
+  return s;
+}
+function renderPend(){
+  const box = $("pendLista"); box.replaceChildren();
+  const rows = search("", false).filter(p => (p.tareas||[]).some(t => !t.hecho));
+  if (!rows.length){ box.append(el("div",{class:"empty"},"Nada pendiente. Agrega pendientes desde la ficha de cada paciente.")); return; }
+  for (const p of rows){
+    const ul = el("ul",{class:"checks"});
+    for (const t of p.tareas.filter(t => !t.hecho)) ul.append(tareaItem(p, t, () => { renderPend(); renderList(); }));
+    box.append(el("div",{class:"grupo"}, el("button",{class:"gh",onclick:() => open(p.id)}, el("span",{class:"num"}, p.cama || "—"), el("span",{}, p.nombre || "Sin nombre")), ul));
+  }
 }
 
 function editSec(p, k, body){
@@ -512,10 +681,10 @@ function editId(p){
   $("ficha").querySelector(".tools").after(box);
 }
 
-function hidePanels(){ for (const x of ["ingreso","respaldo","labsPanel"]) $(x).hidden = true; }
+function hidePanels(){ for (const x of ["ingreso","respaldo","labsPanel","pendPanel"]) $(x).hidden = true; }
 function showPanel(id){
   $("ficha").replaceChildren(); current = null;
-  for (const x of ["ingreso","respaldo","labsPanel"]) $(x).hidden = x !== id;
+  for (const x of ["ingreso","respaldo","labsPanel","pendPanel"]) $(x).hidden = x !== id;
   $("lista").hidden = !isWide();
   renderList(); scrollTo(0,0);
 }
@@ -524,6 +693,8 @@ function openBackup(){ $("respMsg").textContent = ""; showPanel("respaldo"); }
 
 $("nuevo").onclick = () => { showPanel("ingreso"); $("resultado").replaceChildren(); $("texto").focus(); };
 $("cancelar").onclick = closePanels;
+$("pendBtn").onclick = () => { showPanel("pendPanel"); renderPend(); };
+$("pendCerrar").onclick = closePanels;
 $("cerrarResp").onclick = closePanels;
 $("respaldoBtn").onclick = openBackup;
 
@@ -925,5 +1096,6 @@ if (!load()){
 }
 renderList();
 if (isWide()){ const first = search("", false)[0]; if (first) open(first.id); }
+conectarNube();
 }
 </script>
