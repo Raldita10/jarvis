@@ -1,80 +1,85 @@
 <title>Pacientes por cama</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: herramienta de guardia, rápida con una mano
-   IDEA la hoja celeste del expediente del hospital, con sus barras negras de sección
-   PICTURE el tablero de camas: números de cama grandes, nombre y diagnóstico
-   COLOUR blanco, tinta negra, celeste de formulario, rojo para alergias y pendientes
-   TYPE Archivo condensada 800 para camas y barras + Archivo para texto
-   LAYOUT teléfono: buscador fijo arriba, camas debajo, ficha a pantalla completa; laptop: camas a la izquierda, ficha a la derecha */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1315);--ink:light-dark(#121416,#e8eef0);--paper:light-dark(#c9ecf3,#173840);--paper2:light-dark(#e6f6f9,#12282d);--bar:light-dark(#121416,#e8eef0);--barink:light-dark(#ffffff,#0e1315);--muted:light-dark(#4f5b60,#9fb0b5);--line:light-dark(#121416,#5d7177);--red:light-dark(#c8102e,#ff6b7d)}
+/* VOICE work: herramienta de guardia, sobria, para una mano
+   IDEA una libreta clínica limpia: mucho blanco, una sola tinta roja para lo que importa
+   PICTURE el tablero de camas: número de cama en rojo, nombre y diagnóstico
+   COLOUR blanco cálido, tinta café oscuro, rojo granate de acento, rosa muy pálido para tarjetas
+   TYPE la letra del sistema, pesos 400/600
+   LAYOUT teléfono: buscador arriba, camas, ficha a pantalla completa; laptop: camas a la izquierda, ficha a la derecha */
+:root{color-scheme:light dark;--bg:light-dark(#fdfaf9,#161112);--ink:light-dark(#2b2021,#f1e7e6);--muted:light-dark(#8a7573,#a8918f);--accent:light-dark(#a8323e,#e07a80);--accentInk:light-dark(#ffffff,#1b1213);--tint:light-dark(#f7eceb,#231a1b);--line:light-dark(#ead9d7,#3a2b2c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-#ficha{scroll-margin-top:150px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+#ficha{scroll-margin-top:130px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 .pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
-header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:3px solid var(--line);padding-block:12px 10px}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:14px 12px}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
-.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-h1{margin:0;font-size:34px;line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:75%}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
 .count{color:var(--muted);font-size:14px}
 .search{display:flex;gap:8px;margin-top:10px}
-input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:6px;padding:10px 12px;width:100%}
-textarea{min-height:200px;resize:vertical;line-height:1.45}
-input:focus,textarea:focus{outline:3px solid var(--paper);outline-offset:1px}
-button{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:8px 14px;border-radius:6px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:200px;resize:vertical;line-height:1.5}
+input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+button{font:inherit;font-size:15px;font-weight:500;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--muted)}
 button:active{transform:translateY(1px)}
-button.main{background:var(--bar);color:var(--barink)}
-button.warn{color:var(--red);border-color:var(--red)}
-button.sm{min-height:36px;padding:4px 10px;font-size:14px}
-.wrap{display:grid;gap:20px;padding-block:16px 40px}
-@media(min-width:900px){.wrap{grid-template-columns:minmax(0,380px) minmax(0,1fr);align-items:start}.wrap>#lista{position:sticky;top:150px}#volver{display:none}}
-.note{background:var(--paper2);border-left:4px solid var(--line);padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.note.red{border-color:var(--red)}
-.beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
-.bed{all:unset;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;align-items:start;background:var(--paper);border:2px solid var(--line);border-radius:6px;padding:10px;min-height:92px}
-.bed:focus-visible{outline:3px solid var(--red)}
-.bed.sel{background:var(--bar);color:var(--barink)}
-.bed.off{opacity:.55}
-.num{font-weight:800;font-stretch:62%;font-size:46px;line-height:.9;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.bed .who{font-weight:700;font-size:15px;line-height:1.2}
-.bed .dx{grid-column:1/-1;font-size:13px;line-height:1.3;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.lab{font-size:12px;font-weight:700;letter-spacing:.02em}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--accent);color:var(--accentInk);border-color:var(--accent)}
+button.warn{color:var(--accent)}
+button.sm{min-height:36px;padding:4px 12px;font-size:14px}
+.wrap{display:grid;gap:20px;padding-block:16px 48px}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}.wrap>#lista{position:sticky;top:130px}#volver{display:none}}
+.note{background:var(--tint);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.note.red{color:var(--accent)}
+.beds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.bed{all:unset;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:baseline;background:var(--tint);border:1px solid transparent;border-radius:12px;padding:12px;min-height:84px}
+.bed:hover{border-color:var(--line)}
+.bed:focus-visible{outline:2px solid var(--accent)}
+.bed.sel{border-color:var(--accent)}
+.bed.off{opacity:.5}
+.num{font-weight:600;font-size:28px;line-height:1;color:var(--accent);font-variant-numeric:tabular-nums}
+.bed .who{font-weight:600;font-size:15px;line-height:1.25}
+.bed .dx{grid-column:1/-1;font-size:13px;line-height:1.35;color:var(--muted);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lab{font-size:12px;color:var(--muted)}
 .empty{padding:24px 0;color:var(--muted)}
-.sheet{border:2px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper2)}
-.sheet .head{background:var(--paper);padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;border-bottom:2px solid var(--line)}
-.sheet .head .num{font-size:64px;grid-row:span 2}
-.name{font-size:24px;font-weight:800;line-height:1.1;letter-spacing:-.01em;font-stretch:85%}
+.sheet{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+.sheet .head{padding:18px 16px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;align-items:center}
+.sheet .head .num{font-size:44px;grid-row:span 2}
+.name{font-size:21px;font-weight:600;line-height:1.2}
 .meta{font-size:14px;color:var(--muted)}
-.tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:2px solid var(--line);background:var(--bg)}
-.sec{background:var(--bg)}
-.bar{background:var(--bar);color:var(--barink);font-weight:800;font-stretch:80%;font-size:15px;padding:5px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.bar button{min-height:30px;padding:2px 10px;font-size:13px;background:transparent;color:var(--barink);border-color:var(--barink)}
-.bar.red{background:var(--red);color:#fff}
-.txt{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 14px 14px;line-height:1.5}
-.evo{border-left:4px solid var(--line);margin:10px 14px;padding:2px 0 2px 12px}
-.evo time{font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
-details{padding:10px 14px;background:var(--bg);border-top:2px solid var(--line)}
-summary{cursor:pointer;font-weight:700}
-details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--paper2);padding:10px;border-radius:4px}
-.panel{border:2px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;background:var(--paper2)}
-.panel h2{margin:0;font-size:22px;font-weight:800;font-stretch:80%}
+.tools{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 14px;border-bottom:1px solid var(--line)}
+.sec{padding:14px 16px 4px;border-bottom:1px solid var(--line)}
+.bar{font-weight:600;font-size:14px;color:var(--accent);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar button{min-height:28px;padding:2px 10px;font-size:13px;color:var(--muted);border-color:transparent;background:transparent}
+.bar button:hover{color:var(--ink);border-color:var(--line)}
+.sec.red .txt{border-left:3px solid var(--accent);padding-left:10px}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere;padding:4px 0 12px;line-height:1.55}
+.entries{list-style:none;margin:4px 0 12px;padding:0;display:grid;gap:8px}
+.entries li{overflow-wrap:anywhere;line-height:1.5}
+.entries b{font-weight:600}
+.evo{border-left:2px solid var(--line);margin:8px 0 12px;padding:0 0 0 12px}
+.evo time{font-weight:600;font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
+details{padding:12px 16px}
+summary{cursor:pointer;font-weight:500;color:var(--muted)}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--tint);padding:10px;border-radius:8px}
+.panel{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;background:var(--bg)}
+.panel h2{margin:0;font-size:18px;font-weight:600}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row>input{flex:1 1 140px;width:auto}
-.ok{font-size:14px}
+.ok{font-size:14px;color:var(--muted)}
 .ok div{padding:2px 0}
-.fotos{display:grid;gap:10px;border-bottom:2px dashed var(--line);padding-bottom:12px}
-.pick{display:grid;gap:2px;place-items:center;text-align:center;border:2px dashed var(--line);border-radius:6px;padding:18px 12px;background:var(--paper);cursor:pointer}
-.pick .big{font-weight:800;font-stretch:80%;font-size:20px}
-.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
-.thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border:2px solid var(--line);border-radius:4px;display:block}
-textarea.reading{background:var(--paper2)}
+.fotos{display:grid;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.pick{display:grid;gap:2px;place-items:center;text-align:center;border:1px dashed var(--accent);border-radius:12px;padding:20px 12px;background:var(--tint);cursor:pointer}
+.pick .big{font-weight:600;font-size:17px;color:var(--accent)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block}
+textarea.reading{background:var(--tint)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-.grid2 label{font-size:13px;font-weight:700;display:grid;gap:3px}
-@media(prefers-reduced-motion:no-preference){.sheet{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+.grid2 label{font-size:13px;color:var(--muted);display:grid;gap:3px}
+@media(prefers-reduced-motion:no-preference){.sheet{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
 
 <header class="pad">
@@ -99,7 +104,7 @@ textarea.reading{background:var(--paper2)}
     <div class="panel" id="ingreso" hidden>
       <h2>Agregar papelería</h2>
       <div class="fotos" id="fotos" hidden>
-        <label class="pick" for="fotoIn"><span class="big">Tomar o elegir fotos</span><span class="count">Elige las fotos y empieza a leer sola. Una hoja por foto, de cerca y con buena luz.</span></label>
+        <label class="pick" for="fotoIn"><span class="big">Tomar o elegir fotos</span><span class="count">Empieza a leer sola al elegirlas. Una hoja por foto, de cerca y con buena luz.</span></label>
         <input type="file" id="fotoIn" accept="image/*" multiple hidden>
         <div class="thumbs" id="thumbs"></div>
         <div class="row" id="fotoBtns" hidden><button class="main" id="leer">Leer fotos</button><button id="parar" hidden>Detener</button><button id="quitarFotos">Quitar fotos</button></div>
@@ -131,6 +136,7 @@ textarea.reading{background:var(--paper2)}
 /* ---------- datos ---------- */
 const KEY = "pacientes.v1";
 const SECTIONS = [
+  ["diagnosticos","Diagnósticos",["diagnosticos","diagnostico","impresion diagnostica","impresion clinica","idx","dx"]],
   ["motivo","Motivo de consulta",["motivo de consulta","motivo de ingreso","motivo","mc"]],
   ["padecimiento","Padecimiento actual",["padecimiento actual","enfermedad actual","historia de la enfermedad actual","padecimiento","pa","hea"]],
   ["antecedentes","Antecedentes",["antecedentes personales patologicos","antecedentes personales no patologicos","antecedentes heredofamiliares","antecedentes heredo familiares","antecedentes gineco obstetricos","antecedentes ginecoobstetricos","antecedentes quirurgicos","antecedentes","app","apnp","ahf","ago"]],
@@ -138,14 +144,17 @@ const SECTIONS = [
   ["medicamentos","Medicamentos",["medicamentos","medicamentos actuales","farmacos"]],
   ["signos","Signos vitales",["signos vitales","sv","constantes vitales"]],
   ["exploracion","Exploración física",["exploracion fisica","examen fisico","exploracion","ef"]],
-  ["laboratorios","Laboratorios y estudios",["laboratorios","laboratorio","labs","paraclinicos","estudios de laboratorio","estudios de gabinete","gabinete","imagen","imagenologia","estudios","resultados"]],
-  ["diagnosticos","Diagnósticos",["diagnosticos","diagnostico","impresion diagnostica","impresion clinica","idx","dx"]],
+  ["laboratorios","Laboratorios",["laboratorios","laboratorio","labs","paraclinicos","estudios de laboratorio","microbiologia","cultivos"]],
+  ["imagenes","Imágenes y estudios",["imagenes","imagen","imagenologia","estudios de imagen","estudios de gabinete","gabinete","estudios","radiologia"]],
+  ["procedimientos","Procedimientos y cirugías",["procedimientos","cirugias","procedimientos quirurgicos","registro operatorio"]],
   ["evolucion","Evolución",["nota de evolucion","evolucion","subjetivo","objetivo","analisis"]],
   ["plan","Plan / tratamiento",["plan de manejo","plan","tratamiento","indicaciones","manejo","conducta","tx"]],
-  ["pronostico","Pronóstico",["pronostico"]],
   ["pendientes","Pendientes",["pendientes","por hacer"]],
+  ["pronostico","Pronóstico",["pronostico"]],
   ["otros","Otros datos",[]],
 ];
+// Estas secciones se acumulan entre notas, una línea por estudio, en orden cronológico.
+const ACCUM = ["laboratorios","imagenes","procedimientos"];
 const TITLES = Object.fromEntries(SECTIONS.map(s => [s[0], s[1]]));
 const FICHA = SECTIONS.map(s => s[0]).filter(k => k !== "evolucion");
 const HEADERS = SECTIONS.flatMap(([k,,a]) => a.map(x => [x,k])).sort((a,b) => b[0].length - a[0].length);
@@ -208,6 +217,20 @@ function findDate(text){
   return dt.getUTCMonth() === mo-1 && dt.getUTCDate() === d ? dt.toISOString().slice(0,10) : "";
 }
 
+function lineDate(line, year){
+  const m = /(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/.exec(line);
+  if (!m) return "9999";
+  let y = m[3] ? +m[3] : year; if (y < 100) y += 2000;
+  return `${y}-${String(+m[2]).padStart(2,"0")}-${String(+m[1]).padStart(2,"0")}`;
+}
+function mergeChrono(old, add, year){
+  const seen = new Set(), lines = [];
+  for (const l of `${old||""}\n${add||""}`.split("\n").map(x => x.trim()).filter(Boolean)){
+    const k = norm(l); if (!seen.has(k)){ seen.add(k); lines.push(l); }
+  }
+  return lines.map((l,i) => [lineDate(l, year), i, l]).sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1]-b[1]).map(x => x[2]).join("\n");
+}
+
 function splitPatients(text){
   const lines = text.trim().split("\n");
   const starts = lines.map((l,i) => BED_LINE.test(l) ? i : -1).filter(i => i >= 0);
@@ -228,7 +251,7 @@ function organize(text){
   const out = {};
   for (const [k,v] of Object.entries(secs)){ const t = v.join("\n").trim(); if (t) out[k] = t; }
   if (out.otros){
-    out.otros = out.otros.split("\n").filter(l => !(BED_LINE.test(l) || /^\W*(nombre|paciente|edad|sexo|expediente|registro)\s*:/.test(norm(l)))).join("\n").trim();
+    out.otros = out.otros.split("\n").filter(l => !(BED_LINE.test(l) || /^\W*(nombre|paciente|edad|sexo|expediente|registro|fecha)\s*:/.test(norm(l)))).join("\n").trim();
     if (!out.otros) delete out.otros;
   }
   if (!out.evolucion && /\bnota de evolucion\b|\bevolucion\b/.test(norm(text.slice(0,200)))){ out.evolucion = out.otros || text.trim(); delete out.otros; }
@@ -238,7 +261,7 @@ function organize(text){
 function docType(s){
   if (s.motivo || s.padecimiento || s.antecedentes) return "Historia clínica";
   if (s.evolucion) return "Nota de evolución";
-  if (s.laboratorios && Object.keys(s).every(k => k === "laboratorios" || k === "otros")) return "Laboratorios y estudios";
+  if (Object.keys(s).length && Object.keys(s).every(k => ACCUM.includes(k) || k === "otros")) return "Laboratorios y estudios";
   return "Nota";
 }
 
@@ -277,6 +300,7 @@ function add(item, nombre="", cama=""){
   for (const [k,v] of Object.entries(up)) if (v && (k === "cama" || k === "edad" || !p[k])) p[k] = v;
   for (const [k,v] of Object.entries(secs)){
     if (k === "otros" && p.secciones.otros && !p.secciones.otros.includes(v)) p.secciones.otros += "\n\n" + v;
+    else if (ACCUM.includes(k)) p.secciones[k] = mergeChrono(p.secciones[k], v, +(item.fecha || today()).slice(0,4));
     else if (FICHA.includes(k)) p.secciones[k] = v;
   }
   p.documentos.push({id: db.nextId++, fecha: item.fecha || today(), tipo: docType(secs), texto: item.texto || "", secciones: secs, creado: stamp()});
@@ -358,7 +382,7 @@ function renderList(){
       el("button",{class:"sm",onclick:openBackup},"Respaldar")));
   const q = $("q").value, rows = search(q, $("todos").checked), box = $("beds");
   box.replaceChildren();
-  if (!rows.length) box.append(el("div",{class:"empty"}, q ? `Nadie coincide con «${q}». Prueba con el apellido, el registro o la cama.` : "Sin pacientes. Toca «+ Pegar» y pega su papelería."));
+  if (!rows.length) box.append(el("div",{class:"empty"}, q ? `Nadie coincide con «${q}». Prueba con el apellido, el registro o la cama.` : "Sin pacientes. Toca «+ Agregar» y toma fotos o pega su papelería."));
   for (const p of rows){
     const dx = (p.secciones.diagnosticos || p.secciones.motivo || "").split("\n").find(l => l.trim()) || "";
     box.append(el("button",{class:"bed"+(p.id===current?" sel":"")+(p.activo?"":" off"), onclick:() => open(p.id)},
@@ -369,10 +393,16 @@ function renderList(){
   return rows;
 }
 
-function section(title, text, onEdit, red){
-  const body = el("div",{class:"txt"}, text);
-  const s = el("div",{class:"sec"}, el("div",{class:"bar"+(red?" red":"")}, el("span",{},title), onEdit && el("button",{onclick:() => onEdit(body)},"Editar")), body);
-  return s;
+function section(title, text, onEdit, red, list){
+  let body;
+  if (list){
+    body = el("ul",{class:"entries"});
+    for (const l of text.split("\n").filter(x => x.trim())){
+      const i = l.indexOf(": ");
+      body.append(i > 0 && i < 90 ? el("li",{}, el("b",{}, l.slice(0, i + 1)), " " + l.slice(i + 2)) : el("li",{}, l));
+    }
+  } else body = el("div",{class:"txt"}, text);
+  return el("div",{class:"sec"+(red?" red":"")}, el("div",{class:"bar"}, el("span",{},title), onEdit && el("button",{onclick:() => onEdit(body)},"Editar")), body);
 }
 
 function open(id){
@@ -397,18 +427,18 @@ function open(id){
   const ev = evolucion(p);
   let evoDone = !ev.length;
   const evoBlock = () => { const s = el("div",{class:"sec"}, el("div",{class:"bar"}, `Evolución (${ev.length})`));
-    for (const d of [...ev].reverse()) s.append(el("div",{class:"evo"}, el("time",{}, d.fecha), el("div",{class:"txt",style:"padding:2px 0 0"}, d.secciones.evolucion)));
+    for (const d of [...ev].reverse()) s.append(el("div",{class:"evo"}, el("time",{}, d.fecha.split("-").reverse().join("/")), el("div",{class:"txt",style:"padding:2px 0 0"}, d.secciones.evolucion)));
     return s; };
   for (const k of FICHA){
     if (k === "plan" && !evoDone){ sheet.append(evoBlock()); evoDone = true; }
     if (!p.secciones[k]) continue;
-    sheet.append(section(TITLES[k], p.secciones[k], body => editSec(p, k, body), k === "alergias" || k === "pendientes"));
+    sheet.append(section(TITLES[k], p.secciones[k], body => editSec(p, k, body), k === "alergias" || k === "pendientes", ACCUM.includes(k)));
   }
   if (!evoDone) sheet.append(evoBlock());
   if (!Object.keys(p.secciones).length && !ev.length) sheet.append(el("div",{class:"txt"},"Este expediente aún no tiene secciones."));
   const docs = el("details",{}, el("summary",{}, `Papelería original (${p.documentos.length})`));
   for (const d of [...p.documentos].reverse()){
-    docs.append(el("div",{class:"row",style:"margin-top:12px;justify-content:space-between"}, el("b",{}, `${d.fecha} · ${d.tipo}`),
+    docs.append(el("div",{class:"row",style:"margin-top:12px;justify-content:space-between"}, el("b",{}, `${d.fecha.split("-").reverse().join("/")} · ${d.tipo}`),
       twoTap(el("button",{class:"sm warn"},"Quitar"), "¿Quitar? Toca otra vez", () => { p.documentos = p.documentos.filter(x => x.id !== d.id); save(); open(p.id); })),
       el("pre",{}, d.texto));
   }
@@ -492,33 +522,45 @@ twoTap($("restaurar"), "Reemplaza todo. ¿Seguro?", () => {
 
 /* ---------- leer fotos con Claude ---------- */
 let fotos = [], sample = null, maxImgs = 5, ctl = null, leyendo = false, reloj = null;
-const PROMPT = (cama, n, partes) => `Ayudas a un médico de un hospital de Guatemala. Te paso ${n} imagen(es) de papelería clínica de UN solo paciente (historia clínica, notas de evolución, registros operatorios, laboratorios, informes de imagen o EEG).${partes ? " Algunas hojas vienen partidas en mitad de arriba y mitad de abajo, en orden; júntalas al leer." : ""} Pueden venir de cabeza, torcidas o con letra a mano: gíralas mentalmente y léelas.
+const PROMPT_LEER = (n, partes) => `Eres un médico guatemalteco con mucha experiencia leyendo expedientes de hospitales públicos y la letra a mano de residentes. Te paso ${n} imagen(es) de papelería clínica de UN paciente.${partes ? " Algunas hojas vienen partidas en una mitad de arriba y una de abajo, en orden, con un poco de traslape: júntalas sin repetir." : ""} Pueden venir de cabeza o torcidas: gíralas mentalmente.
 
-Transcribe todo lo que se lea y ordénalo como texto plano con este formato exacto:
-Línea 1: ${cama ? `Cama ${cama}: ` : "Cama N: (la cama que aparezca; si no aparece, empieza con Nombre: ) "}Nombre completo, edad años, sexo
-Línea 2: Registro: número de registro o historia clínica (como aparece)
-Línea 3: Fecha: dd/mm/aaaa del documento más reciente
-Si un dato no coincide entre hojas (nombre escrito distinto, peso), agrega después líneas que empiecen con "Nota de lectura:".
-Después, solo los encabezados que tengan contenido, cada uno al inicio de su línea y seguido de dos puntos:
+Tarea: TRANSCRIBE cada hoja completa, en orden. Antes de cada hoja escribe una línea así:
+=== HOJA: tipo de documento (historia clínica, examen físico, nota de evolución, registro operatorio, laboratorios, TAC, rayos X, ultrasonido, EEG...) | fecha dd/mm/aaaa | hora si aparece ===
+
+Cómo leer la letra a mano:
+- Usa el contexto clínico, el campo impreso del formulario donde está escrita y las palabras vecinas para descifrar cada palabra.
+- Conoce las abreviaturas de uso común: MC, HEA, APP, AHF, PA/TA, FC, FR, T°, SatO2, SpO2, Fx (fractura), Dx, Tx, Rx, TAC, USG, a/e (a estudio), d/c (descartar), SOP (sala de operaciones), VMI, PSV, RASS, LCR, Hb, Hto, PLT, BUN, Cr, TGO, TGP, c/ (con), s/ (sin), hace "x" días ("hx", "hc"), "a" o "a°" para años.
+- Si una palabra no es clara, escribe la palabra MÁS PROBABLE según el contexto, seguida de (?). Ejemplo: "pupilas isocóricas(?)".
+- Solo si no hay ninguna forma razonable de deducirla, escribe [ilegible].
+- Las cifras (dosis, signos vitales, laboratorios) cópialas exactas; si dudas de una cifra, ponla con (?).
+- No resumas ni agregues datos que no estén escritos.
+- Sin markdown. Responde solo con la transcripción.`;
+
+const PROMPT_ORDENAR = (cama, notas) => `Eres un médico que ordena el expediente de UN paciente para pasar visita. Abajo está la transcripción de sus hojas. Ordénala como texto plano con este formato EXACTO (respeta los encabezados, cada uno al inicio de su línea con dos puntos; omite los que queden vacíos):
+
+${cama ? `Cama ${cama}: ` : "Cama N: (la cama que aparezca; si no aparece, empieza con Nombre: ) "}Nombre completo, edad años, sexo
+Registro: número de registro o historia clínica
+Fecha: dd/mm/aaaa del documento más reciente
+Nota de lectura: (solo si hay datos que no coinciden entre hojas, por ejemplo el nombre escrito distinto o dos pesos; una línea por cada uno)
+Diagnóstico: lista numerada de los diagnósticos ACTUALES (los de la nota más reciente)
 Motivo de consulta:
 Padecimiento actual:
-Antecedentes:
+Antecedentes: en una sola línea por tipo (Médicos: ... Quirúrgicos: ... Traumáticos: ...)
 Alergias:
-Medicamentos:
-Signos vitales:
-Exploración física:
-Laboratorios: (también imagen, EEG, cultivos y pendientes de resultado; una línea por estudio que empiece con su fecha entre paréntesis, ej. (30/11))
-Diagnóstico:
-Evolución: (notas de evolución y registros operatorios, cada uno con su fecha y hora)
-Plan:
-Pendientes:
+Medicamentos: los actuales, con dosis
+Signos vitales: los más recientes, empezando con su fecha entre paréntesis. Si hay de ingreso, agrega otra línea "(dd/mm/aaaa, ingreso) ..."
+Exploración física: la más reciente, empezando con su fecha entre paréntesis; un sistema por línea
+Laboratorios: UNA LÍNEA POR FECHA, en orden cronológico de la más antigua a la más reciente, así: "(30/11/2026) Hb 13.6 · Hto 42.8 % · Plaquetas 382,000 · Creatinina 0.71 ..." Incluye cultivos, LCR y pruebas pendientes de resultado.
+Imágenes: UNA LÍNEA POR ESTUDIO (TAC, rayos X, ultrasonido, resonancia, EEG, ecocardiograma...), en orden cronológico, así: "TAC cerebral (18/11/2026): " seguido de la conclusión o impresión diagnóstica del informe, copiada casi textual y completa. Nada de la descripción técnica.
+Procedimientos: UNA LÍNEA POR PROCEDIMIENTO o cirugía, en orden cronológico, así: "Reexploración abdominal + cierre de fascia (01/12/2026): hallazgos principales"
+Evolución: un párrafo por nota, en orden cronológico, cada uno empezando con "(dd/mm/aaaa hh:mm)"
+Plan: el de la nota más reciente, un punto por línea empezando con "- "
+Pendientes: lo que esté pendiente (resultados, estudios, interconsultas), un punto por línea empezando con "- "
 
-Reglas:
-- Copia el contenido clínico tal como está escrito, con sus valores y unidades. No inventes, no completes ni interpretes nada.
-- Lo que no se pueda leer: [ilegible]. Lo que leas con duda: la palabra seguida de [dudoso].
-- Para presión arterial escribe "TA", nunca "PA" al inicio de una línea.
-- Sin markdown: nada de asteriscos, almohadillas ni tablas.
-- Responde solo con el texto ordenado, nunca con una explicación.`;
+Reglas: usa solo lo que está en la transcripción, sin inventar. Conserva las marcas (?) e [ilegible]. Fechas siempre dd/mm/aaaa. Para presión arterial escribe "TA", nunca "PA" al inicio de una línea. Sin markdown. Responde solo con el texto ordenado.
+
+TRANSCRIPCIÓN:
+${notas}`;
 
 const ERR = {
   not_granted: "No se dio permiso a esta página para usar Claude. Recarga la página y, cuando pregunte, toca Permitir.",
@@ -577,22 +619,34 @@ async function leer(){
       g.push(...piezas); partes ||= piezas.length > 1;
     }
     if (g.length) grupos.push({imgs: g, partes});
+    // Paso 1: transcribir hoja por hoja (letra a mano)
+    let crudo = "";
     for (let i = 0; i < grupos.length; i++){
       ctl = new AbortController();
-      etapa = grupos.length > 1 ? `Leyendo parte ${i + 1} de ${grupos.length}` : "Leyendo";
-      const base = hecho ? hecho + "\n\n" : "";
-      ta.value = base + "Leyendo…";
-      const r = await sample(PROMPT(cama, grupos[i].imgs.length, grupos[i].partes), {
-        images: grupos[i].imgs, signal: ctl.signal,
-        onText: ({ text }) => { etapa = "Escribiendo"; ta.value = base + text; ta.scrollTop = ta.scrollHeight; } });
-      hecho = base + r.text.trim();
-      ta.value = hecho;
-      if (r.truncated) hecho += "\n[El texto de esta parte salió cortado: vuelve a leer esas fotos por separado]";
+      etapa = grupos.length > 1 ? `Leyendo fotos (parte ${i + 1} de ${grupos.length})` : "Leyendo fotos";
+      const base = crudo ? crudo + "\n\n" : "";
+      ta.value = (hecho ? hecho + "\n\n" : "") + base + "Leyendo…";
+      const r = await sample(PROMPT_LEER(grupos[i].imgs.length, grupos[i].partes), {
+        images: grupos[i].imgs, signal: ctl.signal, modelTier: "complex",
+        onText: ({ text }) => { etapa = "Leyendo letra"; ta.value = (hecho ? hecho + "\n\n" : "") + base + text; ta.scrollTop = ta.scrollHeight; } });
+      crudo = base + r.text.trim() + (r.truncated ? "\n[Esta parte salió cortada: vuelve a leer esas fotos por separado]" : "");
     }
+    // Paso 2: ordenar todo junto, por secciones y en orden cronológico
+    ctl = new AbortController(); etapa = "Ordenando por secciones";
+    let ordenado;
+    try {
+      const r = await sample(PROMPT_ORDENAR(cama, crudo), { signal: ctl.signal,
+        onText: ({ text }) => { etapa = "Ordenando"; ta.value = (hecho ? hecho + "\n\n" : "") + text; ta.scrollTop = ta.scrollHeight; } });
+      ordenado = r.text.trim();
+    } catch (e) {
+      if (e?.code === "cancelled") throw e;
+      ordenado = crudo; // si falla el orden, al menos queda la transcripción
+    }
+    hecho = (hecho ? hecho + "\n\n" : "") + ordenado;
     ta.value = hecho;
     fotos = []; showThumbs();
     clearInterval(reloj);
-    msg("Listo. Revisa el texto (busca [ilegible] y [dudoso]) y toca «Organizar y guardar».");
+    msg("Listo. Revisa lo marcado con (?) o [ilegible] y toca «Organizar y guardar».");
     ta.scrollIntoView({block: "center"});
   } catch (e) {
     clearInterval(reloj);
