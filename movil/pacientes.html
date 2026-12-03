@@ -99,7 +99,7 @@ textarea.reading{background:var(--paper2)}
     <div class="panel" id="ingreso" hidden>
       <h2>Agregar papelería</h2>
       <div class="fotos" id="fotos" hidden>
-        <label class="pick" for="fotoIn"><span class="big">Tomar o elegir fotos</span><span class="count">Una hoja por foto, de cerca y con buena luz. Claude las lee y las ordena.</span></label>
+        <label class="pick" for="fotoIn"><span class="big">Tomar o elegir fotos</span><span class="count">Elige las fotos y empieza a leer sola. Una hoja por foto, de cerca y con buena luz.</span></label>
         <input type="file" id="fotoIn" accept="image/*" multiple hidden>
         <div class="thumbs" id="thumbs"></div>
         <div class="row" id="fotoBtns" hidden><button class="main" id="leer">Leer fotos</button><button id="parar" hidden>Detener</button><button id="quitarFotos">Quitar fotos</button></div>
@@ -460,8 +460,8 @@ $("guardar").onclick = () => {
   if (!text.trim()){ $("resultado").textContent = "Pega primero el texto."; return; }
   let items = splitPatients(text).map(organize);
   const cama = $("inCama").value, nombre = $("inNombre").value;
-  if (cama || nombre) items = items.slice(0,1);
-  const res = items.map(it => add(it, nombre, cama));
+  // Con un solo bloque, lo escrito a mano manda; con varios, solo rellena lo que el bloque no trae.
+  const res = items.map(it => items.length === 1 ? add(it, nombre, cama) : add(it, it.nombre ? "" : nombre, it.cama ? "" : cama));
   save();
   $("texto").value = $("inCama").value = $("inNombre").value = "";
   const box = $("resultado"); box.replaceChildren();
@@ -491,8 +491,8 @@ twoTap($("restaurar"), "Reemplaza todo. ¿Seguro?", () => {
 });
 
 /* ---------- leer fotos con Claude ---------- */
-let fotos = [], sample = null, maxFotos = 5, ctl = null;
-const PROMPT = cama => `Ayudas a un médico de un hospital de Guatemala. Te paso fotos de papelería clínica de UN solo paciente (historia clínica, notas de evolución, registros operatorios, laboratorios, informes de imagen o EEG). Pueden venir de cabeza, torcidas o con letra a mano.
+let fotos = [], sample = null, maxImgs = 5, ctl = null, leyendo = false, reloj = null;
+const PROMPT = (cama, n, partes) => `Ayudas a un médico de un hospital de Guatemala. Te paso ${n} imagen(es) de papelería clínica de UN solo paciente (historia clínica, notas de evolución, registros operatorios, laboratorios, informes de imagen o EEG).${partes ? " Algunas hojas vienen partidas en mitad de arriba y mitad de abajo, en orden; júntalas al leer." : ""} Pueden venir de cabeza, torcidas o con letra a mano: gíralas mentalmente y léelas.
 
 Transcribe todo lo que se lea y ordénalo como texto plano con este formato exacto:
 Línea 1: ${cama ? `Cama ${cama}: ` : "Cama N: (la cama que aparezca; si no aparece, empieza con Nombre: ) "}Nombre completo, edad años, sexo
@@ -518,65 +518,110 @@ Reglas:
 - Lo que no se pueda leer: [ilegible]. Lo que leas con duda: la palabra seguida de [dudoso].
 - Para presión arterial escribe "TA", nunca "PA" al inicio de una línea.
 - Sin markdown: nada de asteriscos, almohadillas ni tablas.
-- Responde solo con el texto ordenado.`;
+- Responde solo con el texto ordenado, nunca con una explicación.`;
+
+const ERR = {
+  not_granted: "No se dio permiso a esta página para usar Claude. Recarga la página y, cuando pregunte, toca Permitir.",
+  sampling_disabled: "Claude no está disponible en esta cuenta.",
+  images_unavailable: "Desde aquí no se pueden mandar fotos a Claude. Abre el enlace en la app de Claude o en claude.ai.",
+  rate_limited: "Llegaste al límite de uso por ahora. Intenta más tarde.",
+  image_rejected: "Alguna foto no se pudo abrir. Prueba con otra foto.",
+  refused: "Claude no quiso leer estas fotos.",
+  session_expired: "Tu sesión de Claude venció: vuelve a entrar.",
+  empty_completion: "No salió texto. Prueba con fotos más nítidas.",
+  prompt_too_large: "Demasiadas fotos juntas. Lee menos a la vez.",
+};
+const msg = t => { $("fotoMsg").textContent = t; };
+
+/* Endereza y reduce cada foto; si la hoja es grande la parte en dos mitades para que se lea mejor la letra. */
+async function preparar(file){
+  let bmp;
+  try { bmp = await createImageBitmap(file, {imageOrientation: "from-image"}); }
+  catch { return [file]; }
+  const W = bmp.width, H = bmp.height, toJpg = c => new Promise(r => c.toBlob(b => r(b), "image/jpeg", 0.9));
+  const recorte = async (y, h) => {
+    const s = Math.min(1, 1600 / Math.max(W, h));
+    const c = document.createElement("canvas"); c.width = Math.round(W * s); c.height = Math.round(h * s);
+    c.getContext("2d").drawImage(bmp, 0, y, W, h, 0, 0, c.width, c.height);
+    return toJpg(c);
+  };
+  const out = W * H > 1.6e6 && H >= W
+    ? [await recorte(0, Math.round(H * 0.55)), await recorte(Math.round(H * 0.45), H - Math.round(H * 0.45))]
+    : [await recorte(0, H)];
+  bmp.close?.();
+  return out.filter(Boolean).length === out.length ? out : [file];
+}
 
 function showThumbs(){
   const box = $("thumbs"); box.replaceChildren();
   for (const f of fotos){ const img = el("img",{alt:"Foto de papelería"}); img.src = URL.createObjectURL(f); img.onload = () => URL.revokeObjectURL(img.src); box.append(img); }
   $("fotoBtns").hidden = !fotos.length;
-  $("fotoMsg").textContent = fotos.length ? `${fotos.length} foto${fotos.length > 1 ? "s" : ""} lista${fotos.length > 1 ? "s" : ""}.` + (fotos.length > maxFotos ? ` Se leen de ${maxFotos} en ${maxFotos}.` : "") : "";
 }
-$("fotoIn").onchange = e => { fotos = fotos.concat([...e.target.files]); e.target.value = ""; showThumbs(); };
-$("quitarFotos").onclick = () => { fotos = []; showThumbs(); };
-$("parar").onclick = () => ctl?.abort();
 
-const ERR = {
-  not_granted: "No se dio permiso para usar Claude en esta página.",
-  sampling_disabled: "Claude no está disponible en esta cuenta.",
-  images_unavailable: "Aquí no se pueden mandar fotos a Claude.",
-  rate_limited: "Llegaste al límite de uso por ahora. Intenta más tarde.",
-  image_rejected: "Alguna foto no se pudo abrir. Prueba con otra.",
-  refused: "Claude no quiso leer estas fotos.",
-  session_expired: "Tu sesión de Claude venció: vuelve a entrar.",
-  empty_completion: "No salió texto. Prueba con fotos más nítidas.",
-};
-
-$("leer").onclick = async () => {
-  if (!sample || !fotos.length) return;
-  const ta = $("texto"), prev = ta.value.trim(), cama = cleanBed($("inCama").value);
-  const lotes = []; for (let i = 0; i < fotos.length; i += maxFotos) lotes.push(fotos.slice(i, i + maxFotos));
+async function leer(){
+  if (leyendo || !fotos.length) return;
+  if (!sample){ msg("La lectura de fotos todavía no está lista. Espera unos segundos y toca «Leer fotos»."); return; }
+  leyendo = true;
+  const ta = $("texto"), cama = cleanBed($("inCama").value);
   $("leer").disabled = true; $("parar").hidden = false; $("guardar").disabled = true; ta.classList.add("reading");
-  let hecho = prev;
+  const t0 = Date.now(); let etapa = "Preparando fotos";
+  reloj = setInterval(() => msg(`${etapa}… ${Math.round((Date.now() - t0) / 1000)} s. No cierres la página.`), 1000);
+  let hecho = ta.value.trim();
   try {
-    for (let i = 0; i < lotes.length; i++){
-      ctl = new AbortController();
-      $("fotoMsg").textContent = `Leyendo${lotes.length > 1 ? ` grupo ${i+1} de ${lotes.length}` : ""}… puede tardar uno o dos minutos.`;
-      const base = hecho ? hecho + "\n\n" : "";
-      const { text, truncated } = await sample(PROMPT(cama), { images: lotes[i], modelTier: "complex", signal: ctl.signal,
-        onText: ({ text }) => { ta.value = base + text; ta.scrollTop = ta.scrollHeight; } });
-      hecho = base + text.trim();
-      ta.value = hecho;
-      if (truncated) $("fotoMsg").textContent = "El texto salió cortado: lee menos fotos a la vez.";
+    // grupos: cada grupo cabe en el máximo de imágenes por llamada
+    const grupos = []; let g = [], partes = false;
+    for (let i = 0; i < fotos.length; i++){
+      etapa = `Preparando foto ${i + 1} de ${fotos.length}`;
+      const piezas = await preparar(fotos[i]);
+      if (g.length && g.length + piezas.length > Math.min(maxImgs, 4)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
+      g.push(...piezas); partes ||= piezas.length > 1;
     }
+    if (g.length) grupos.push({imgs: g, partes});
+    for (let i = 0; i < grupos.length; i++){
+      ctl = new AbortController();
+      etapa = grupos.length > 1 ? `Leyendo parte ${i + 1} de ${grupos.length}` : "Leyendo";
+      const base = hecho ? hecho + "\n\n" : "";
+      ta.value = base + "Leyendo…";
+      const r = await sample(PROMPT(cama, grupos[i].imgs.length, grupos[i].partes), {
+        images: grupos[i].imgs, signal: ctl.signal,
+        onText: ({ text }) => { etapa = "Escribiendo"; ta.value = base + text; ta.scrollTop = ta.scrollHeight; } });
+      hecho = base + r.text.trim();
+      ta.value = hecho;
+      if (r.truncated) hecho += "\n[El texto de esta parte salió cortado: vuelve a leer esas fotos por separado]";
+    }
+    ta.value = hecho;
     fotos = []; showThumbs();
-    $("fotoMsg").textContent = "Listo. Revisa el texto (busca [ilegible] y [dudoso]) y toca «Organizar y guardar».";
+    clearInterval(reloj);
+    msg("Listo. Revisa el texto (busca [ilegible] y [dudoso]) y toca «Organizar y guardar».");
+    ta.scrollIntoView({block: "center"});
   } catch (e) {
-    ta.value = e.code === "refused" ? hecho : (e.text ? (hecho ? hecho + "\n\n" : "") + e.text : hecho);
-    $("fotoMsg").textContent = e.code === "cancelled" ? "Detenido." : (ERR[e.code] || "No se pudo leer ahora. Intenta de nuevo.");
-    if (["not_granted","sampling_disabled","images_unavailable"].includes(e.code)) $("fotos").hidden = true;
+    clearInterval(reloj);
+    ta.value = e?.code === "refused" ? hecho : (e?.text ? (hecho ? hecho + "\n\n" : "") + e.text : hecho);
+    const code = e?.code || "desconocido";
+    msg(code === "cancelled" ? "Detenido." : `${ERR[code] || "No se pudo leer ahora. Toca «Leer fotos» para intentar de nuevo."} (código: ${code})`);
+    if (["not_granted", "sampling_disabled", "images_unavailable"].includes(code)) $("leer").disabled = true;
   } finally {
-    $("leer").disabled = false; $("parar").hidden = true; $("guardar").disabled = false; ta.classList.remove("reading");
+    clearInterval(reloj); leyendo = false;
+    if (!["not_granted","sampling_disabled","images_unavailable"].includes($("fotoMsg").textContent.match(/código: (\w+)/)?.[1])) $("leer").disabled = false;
+    $("parar").hidden = true; $("guardar").disabled = false; ta.classList.remove("reading");
   }
+}
+
+$("fotoIn").onchange = e => {
+  fotos = fotos.concat([...e.target.files]); e.target.value = ""; showThumbs();
+  leer();  // empieza sola en cuanto eliges las fotos
 };
+$("leer").onclick = leer;
+$("quitarFotos").onclick = () => { if (!leyendo){ fotos = []; showThumbs(); msg(""); } };
+$("parar").onclick = () => ctl?.abort();
 
 (async () => {
   try {
     sample = await window.claude?.use?.("sample");
-    if (!sample) return;
+    if (!sample){ $("fotos").hidden = false; $("fotos").querySelector(".pick").hidden = true; msg("Leer fotos solo funciona abriendo este enlace en la app de Claude o en claude.ai. Puedes pegar el texto abajo."); return; }
     const lim = await sample.limits().catch(() => null);
-    if (!lim?.images) return;
-    maxFotos = lim.images.maxCount || 5;
-    $("fotoIn").accept = lim.images.mediaTypes?.join(",") || "image/*";
+    if (lim && !lim.images){ $("fotos").hidden = false; $("fotos").querySelector(".pick").hidden = true; msg("Aquí no se pueden mandar fotos a Claude. Prueba abriendo el enlace en claude.ai desde el navegador."); return; }
+    if (lim?.images){ maxImgs = lim.images.maxCount || 5; $("fotoIn").accept = lim.images.mediaTypes?.join(",") || "image/*"; }
     $("fotos").hidden = false;
   } catch {}
 })();
