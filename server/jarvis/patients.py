@@ -364,7 +364,9 @@ class Records:
                 p[k] = v
         merged = dict(p["secciones"])
         for k, v in secs.items():
-            if k in FICHA_KEYS:
+            if k == "otros" and merged.get("otros") and v not in merged["otros"]:
+                merged["otros"] = f"{merged['otros']}\n\n{v}"  # se acumula, no se sustituye
+            elif k in FICHA_KEYS:
                 merged[k] = v
         self.db.execute(
             "UPDATE pacientes SET nombre=?, cama=?, edad=?, sexo=?, expediente=?, secciones=?, actualizado=?"
