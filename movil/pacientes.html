@@ -749,6 +749,12 @@ Cómo leer la letra a mano:
 - No resumas ni agregues datos que no estén escritos.
 - Sin markdown. Responde solo con la transcripción.`;
 
+const PROMPT_UNO = (n, cama, parte) => PROMPT_LEER(n, false)
+  .replace(/Tarea: TRANSCRIBE[\s\S]*?===\n/, "Tarea: lee TODAS las hojas y escribe directamente el expediente ordenado, sin transcribir hoja por hoja.\n")
+  .replace(/- No resumas[\s\S]*$/, "") + PROMPT_ORDENAR(cama, "")
+  .replace(/^Eres un médico[^\n]*\n/, (parte ? `Estas fotos son la parte ${parte} del expediente; ordena solo lo que viene en ellas. ` : "") + "\nFormato EXACTO (respeta los encabezados, cada uno al inicio de su línea con dos puntos; omite los que queden vacíos):\n")
+  .replace("usa solo lo que está en la transcripción, sin inventar. Conserva las marcas (?) e [ilegible].", "usa solo lo que está en las fotos, sin inventar ni resumir de más. Marca con (?) lo dudoso y con [ilegible] lo imposible.")
+  .replace(/\n\nTRANSCRIPCIÓN:\n$/, "");
 const PROMPT_ORDENAR = (cama, notas) => `Eres un médico que ordena el expediente de UN paciente para pasar visita. Abajo está la transcripción de sus hojas. Ordénala como texto plano con este formato EXACTO (respeta los encabezados, cada uno al inicio de su línea con dos puntos; omite los que queden vacíos):
 
 ${cama ? `Cama ${cama}: ` : "Cama N: (la cama que aparezca; si no aparece, empieza con Nombre: ) "}Nombre completo, edad años, sexo
@@ -780,7 +786,8 @@ const ERR = {
   not_granted: "No se dio permiso a esta página para usar Claude. Recarga la página y, cuando pregunte, toca Permitir.",
   sampling_disabled: "Claude no está disponible en esta cuenta.",
   images_unavailable: "Desde aquí no se pueden mandar fotos a Claude. Abre el enlace en la app de Claude o en claude.ai.",
-  rate_limited: "Llegaste al límite de uso por ahora. Intenta más tarde.",
+  rate_limited: "Muchas lecturas seguidas. Espera un par de minutos y toca «Leer fotos»: las fotos siguen aquí.",
+  usage_limit: "Se terminó el uso de Claude de tu plan por ahora. Es el límite de tu cuenta de Claude, no de esta página; se renueva solo en unas horas. Las fotos siguen aquí. Mientras, puedes escribir o pegar el texto y «Organizar y guardar» funciona sin límite.",
   image_rejected: "Alguna foto no se pudo abrir. Prueba con otra foto.",
   refused: "Claude no quiso leer estas fotos.",
   session_expired: "Tu sesión de Claude venció: vuelve a entrar.",
@@ -801,9 +808,7 @@ async function preparar(file){
     c.getContext("2d").drawImage(bmp, 0, y, W, h, 0, 0, c.width, c.height);
     return toJpg(c);
   };
-  const out = W * H > 1.6e6 && H >= W
-    ? [await recorte(0, Math.round(H * 0.55)), await recorte(Math.round(H * 0.45), H - Math.round(H * 0.45))]
-    : [await recorte(0, H)];
+  const out = [await recorte(0, H)];
   bmp.close?.();
   return out.filter(Boolean).length === out.length ? out : [file];
 }
@@ -829,32 +834,24 @@ async function leer(){
     for (let i = 0; i < fotos.length; i++){
       etapa = `Preparando foto ${i + 1} de ${fotos.length}`;
       const piezas = await preparar(fotos[i]);
-      if (g.length && g.length + piezas.length > Math.min(maxImgs, 6)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
+      if (g.length && g.length + piezas.length > Math.min(maxImgs, 10)){ grupos.push({imgs: g, partes}); g = []; partes = false; }
       g.push(...piezas); partes ||= piezas.length > 1;
     }
     if (g.length) grupos.push({imgs: g, partes});
-    // Paso 1: transcribir. Todas las partes se mandan a la vez (Claude atiende varias en paralelo).
+    // Una sola llamada lee y ordena a la vez. Solo si hay más fotos de las que caben, se parte (máx. 2 a la vez).
     ctl = new AbortController();
-    let listas = 0;
-    etapa = grupos.length > 1 ? `Leyendo ${grupos.length} partes a la vez (0 listas)` : "Leyendo fotos";
+    const textos = new Array(grupos.length).fill("");
+    const pinta = () => { ta.value = (hecho ? hecho + "\n\n" : "") + textos.filter(Boolean).join("\n\n"); ta.scrollTop = ta.scrollHeight; };
+    etapa = "Leyendo y ordenando";
     ta.value = (hecho ? hecho + "\n\n" : "") + "Leyendo…";
-    const partesTxt = await Promise.all(grupos.map(async gr => {
-      const r = await sample(PROMPT_LEER(gr.imgs.length, gr.partes), { images: gr.imgs, signal: ctl.signal, effort: "medium" });
-      listas++; if (grupos.length > 1) etapa = `Leyendo ${grupos.length} partes a la vez (${listas} listas)`;
-      return r.text.trim() + (r.truncated ? "\n[Esta parte salió cortada: vuelve a leer esas fotos por separado]" : "");
-    }));
-    const crudo = partesTxt.join("\n\n");
-    // Paso 2: ordenar todo junto, por secciones y en orden cronológico
-    etapa = "Ordenando por secciones";
-    let ordenado;
-    try {
-      const r = await sample(PROMPT_ORDENAR(cama, crudo), { signal: ctl.signal, effort: "low",
-        onText: ({ text }) => { etapa = "Ordenando"; ta.value = (hecho ? hecho + "\n\n" : "") + text; ta.scrollTop = ta.scrollHeight; } });
-      ordenado = r.text.trim();
-    } catch (e) {
-      if (e?.code === "cancelled") throw e;
-      ordenado = crudo; // si falla el orden, al menos queda la transcripción
-    }
+    const una = async i => {
+      const gr = grupos[i];
+      const r = await sample(PROMPT_UNO(gr.imgs.length, cama, grupos.length > 1 ? `${i + 1} de ${grupos.length}` : ""),
+        { images: gr.imgs, signal: ctl.signal, effort: "medium", onText: ({ text }) => { etapa = "Escribiendo"; textos[i] = text; pinta(); } });
+      textos[i] = r.text.trim() + (r.truncated ? "\n[Esta parte salió cortada: vuelve a leer esas fotos por separado]" : ""); pinta();
+    };
+    for (let i = 0; i < grupos.length; i += 2) await Promise.all([una(i), i + 1 < grupos.length && una(i + 1)].filter(Boolean));
+    const ordenado = textos.join("\n\n");
     hecho = (hecho ? hecho + "\n\n" : "") + ordenado;
     ta.value = hecho;
     fotos = []; showThumbs();
@@ -864,7 +861,7 @@ async function leer(){
   } catch (e) {
     clearInterval(reloj);
     ta.value = e?.code === "refused" ? hecho : (e?.text ? (hecho ? hecho + "\n\n" : "") + e.text : hecho);
-    const code = e?.code || "desconocido";
+    const code = e?.reason === "usage_limit" ? "usage_limit" : (e?.code || "desconocido");
     msg(code === "cancelled" ? "Detenido." : `${ERR[code] || "No se pudo leer ahora. Toca «Leer fotos» para intentar de nuevo."} (código: ${code})`);
     if (["not_granted", "sampling_disabled", "images_unavailable"].includes(code)) $("leer").disabled = true;
   } finally {
@@ -1052,6 +1049,7 @@ async function leerLabs(){
     const m = document.querySelector("#ficha .tools"); if (m) m.after(el("div",{class:"note",style:"margin:0 16px 12px"}, resumen));
   } catch (e) {
     clearInterval(tick);
+    if (e?.reason === "usage_limit") return say(ERR.usage_limit);
     say(e?.code === "invalid_json" ? "No pude ordenar los resultados. Toca «Leer y guardar» otra vez." : `${ERR[e?.code] || "No se pudo leer ahora."} (código: ${e?.code || "desconocido"})`);
   } finally { clearInterval(tick); $("labLeer").disabled = false; }
 }
